@@ -34,10 +34,10 @@ The [peer catalog snapshot](docs/peer-catalogs.md) records Base's distinct defau
 ## Requirements
 
 - Swift tools version: `6.4`
-- Platforms: `macOS 27`, `iOS 27`, `watchOS 27`, `tvOS 27`, `visionOS 27`
+- Platforms: `macOS 27.2`, `iOS 27.2`, `watchOS 27.2`, `tvOS 27.2`, `visionOS 27.2`
 - Xcode's Metal Toolchain component, required by the `OpalCrypto` Metal verification target. If it is not installed, run `xcodebuild -downloadComponent MetalToolchain`.
 
-Use the Xcode 27 family with a compiler supporting Swift tools 6.4 and Swift 6 language mode. The supported platform versions above are 27.0 deployment minimums; a newer selected 27.x SDK does not raise them. Before validation, record the active developer-directory selection and overrides, Xcode build, effective Swift compiler and each selected SDK version/path. Record the Metal compiler version and tool paths separately. After any of these inputs changes, use a new external scratch or derived-data lane and rerun the affected builds and tests against the existing dependency lock. Preserve earlier receipts and keep normal signing, security and plugin settings; selecting newer tools neither updates package pins nor renews earlier validation.
+Use the Xcode 27 family with a compiler supporting Swift tools 6.4 and Swift 6 language mode. The supported platform versions above are 27.2 deployment minimums; a newer selected 27.x SDK does not raise them. Before validation, record the active developer-directory selection and overrides, Xcode build, effective Swift compiler and each selected SDK version/path. Record the Metal compiler version and tool paths separately. After any of these inputs changes, use a new external scratch or derived-data lane and rerun the affected builds and tests against the existing dependency lock. Preserve earlier receipts and keep normal signing, security and plugin settings; selecting newer tools neither updates package pins nor renews earlier validation.
 
 ## Installation
 

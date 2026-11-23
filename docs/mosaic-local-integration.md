@@ -40,7 +40,7 @@ The older SPI overload is deprecated and cannot make a new send. It may still re
 
 ## Reproduce locally
 
-Use Swift 6.4 and macOS 27 with the Metal toolchain. For an unpublished matching Fusion candidate, use SwiftPM edit mode before testing:
+Use Swift 6.4 and macOS 27.2 with the Metal toolchain. For an unpublished matching Fusion candidate, use SwiftPM edit mode before testing:
 
 ```sh
 swift package resolve
