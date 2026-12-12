@@ -3,6 +3,8 @@
 import Foundation
 
 extension _OpalBase.CashTokens {
+    /// Displays a raw token amount exactly, using a period as the decimal separator and no digit grouping.
+    /// The style preserves trailing zeros and uses the same output across locales.
     public struct FungibleAmountFormatStyle: FormatStyle, Sendable {
         public typealias FormatInput = UInt64
         public typealias FormatOutput = String
@@ -11,10 +13,25 @@ extension _OpalBase.CashTokens {
         public let decimals: Int
         public let symbol: String?
 
+        /// Uses zero fractional digits for absent or negative `decimals` and caps the count at 64.
+        /// Trims surrounding whitespace and newlines from `symbol` and omits an empty symbol.
         public init(decimals: Int?, symbol: String? = nil) {
             self.decimals = min(max(0, decimals ?? 0), Self.maximumDisplayDecimals)
             let trimmedSymbol = symbol?.trimmingCharacters(in: .whitespacesAndNewlines)
             self.symbol = trimmedSymbol?.isEmpty == false ? trimmedSymbol : nil
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            try self.init(
+                decimals: container.decode(Int.self, forKey: .decimals),
+                symbol: container.decodeIfPresent(String.self, forKey: .symbol)
+            )
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case decimals
+            case symbol
         }
 
         public func format(_ value: UInt64) -> String {
@@ -41,7 +58,8 @@ extension _OpalBase.CashTokens {
 }
 
 public extension FormatStyle where Self == OpalBase.CashTokens.FungibleAmountFormatStyle {
+    /// Creates an exact, locale-independent display style for use with `UInt64.formatted(_:)`.
     static func fungibleTokenAmount(decimals: Int?, symbol: String? = nil) -> Self {
-        OpalBase.CashTokens.FungibleAmountFormatStyle(decimals: decimals, symbol: symbol)
+        Self(decimals: decimals, symbol: symbol)
     }
 }
