@@ -15,13 +15,6 @@ extension _OpalBase.Account {
         case transactionConfirmationRefreshFailed(OpalBase.Transaction.Hash, Swift.Error)
         case paymentHasNoRecipients
         case paymentExceedsMaximumAmount
-        case cashFusionHasNoSelectedInputs
-        case cashFusionHasNoOutputAmounts
-        case cashFusionCannotSpendTokenUTXOs
-        case cashFusionUnsupportedSelectedInputs
-        case cashFusionOutputAmountBelowMinimum(minimum: UInt64, actual: UInt64)
-        case cashFusionReservationFailed(Swift.Error)
-        case cashFusionOutputReservationFailed(Swift.Error)
         case paymentDoesNotSupportTokensUseTokenTransfer
         case paymentCannotSpendTokenUTXOs
         case tokenSendRequiresTokenAwareAddress([OpalBase.Address])
@@ -72,16 +65,9 @@ extension _OpalBase.Account.Error: Equatable {
             (.privateKeyMaterialUnavailable, .privateKeyMaterialUnavailable),
             (.paymentHasNoRecipients, .paymentHasNoRecipients),
             (.paymentExceedsMaximumAmount, .paymentExceedsMaximumAmount),
-            (.cashFusionHasNoSelectedInputs, .cashFusionHasNoSelectedInputs),
-            (.cashFusionHasNoOutputAmounts, .cashFusionHasNoOutputAmounts),
-            (.cashFusionCannotSpendTokenUTXOs, .cashFusionCannotSpendTokenUTXOs),
-            (.cashFusionUnsupportedSelectedInputs, .cashFusionUnsupportedSelectedInputs),
             (.paymentDoesNotSupportTokensUseTokenTransfer, .paymentDoesNotSupportTokensUseTokenTransfer),
             (.paymentCannotSpendTokenUTXOs, .paymentCannotSpendTokenUTXOs):
             return true
-        case (.cashFusionOutputAmountBelowMinimum(let leftMinimum, let leftActual),
-              .cashFusionOutputAmountBelowMinimum(let rightMinimum, let rightActual)):
-            return leftMinimum == rightMinimum && leftActual == rightActual
         case (.tokenSendRequiresTokenAwareAddress(let leftAddresses),
               .tokenSendRequiresTokenAwareAddress(let rightAddresses)):
             return leftAddresses == rightAddresses
@@ -144,9 +130,6 @@ extension _OpalBase.Account.Error: Equatable {
         case (.transactionConfirmationRefreshFailed(let leftHash, let leftError),
               .transactionConfirmationRefreshFailed(let rightHash, let rightError)):
             return leftHash == rightHash && OpalBase.Network.areFailuresEquivalent(leftError, rightError)
-        case (.cashFusionReservationFailed(let leftError), .cashFusionReservationFailed(let rightError)),
-            (.cashFusionOutputReservationFailed(let leftError), .cashFusionOutputReservationFailed(let rightError)):
-            return OpalBase.Network.areFailuresEquivalent(leftError, rightError)
         case (.coinSelectionFailed(let leftError), .coinSelectionFailed(let rightError)),
             (.tokenGenesisCannotComputeDustThreshold(let leftError), .tokenGenesisCannotComputeDustThreshold(let rightError)),
             (.tokenGenesisTransactionBuildFailed(let leftError), .tokenGenesisTransactionBuildFailed(let rightError)),

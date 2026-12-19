@@ -45,7 +45,7 @@ extension _OpalBase.Address.Book {
         }
         
         if let existingReservation = findMatchingReservation(for: utxoSet) {
-            guard !claimedBCHReservations.contains(existingReservation.identifier) else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
+            guard claimedBCHInvocations[existingReservation.identifier] == nil else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
             guard reuseMatchingReservation else {
                 throw OpalBase.Address.Book.Error.utxoNotFound
             }
@@ -70,7 +70,11 @@ extension _OpalBase.Address.Book {
         let reservationDate = Date.now
         
         do {
-            try utxoStore.reserve(utxoSet, tokenSelectionPolicy: tokenSelectionPolicy)
+            try utxoStore.reserve(
+                utxoSet,
+                tokenSelectionPolicy: tokenSelectionPolicy,
+                excluding: claimedOutpoints
+            )
         } catch {
             throw error
         }
@@ -99,7 +103,7 @@ extension _OpalBase.Address.Book {
     }
     
     func releaseSpendReservation(_ reservation: SpendReservation, outcome: SpendReservation.Outcome) async throws {
-        guard !claimedBCHReservations.contains(reservation.id) else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
+        guard claimedBCHInvocations[reservation.id] == nil else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
         guard let state = removeReservationState(matching: reservation) else {
             return
         }
@@ -108,7 +112,7 @@ extension _OpalBase.Address.Book {
     }
 
     func completeSpendReservation(_ reservation: SpendReservation) async throws {
-        guard !claimedBCHReservations.contains(reservation.id) else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
+        guard claimedBCHInvocations[reservation.id] == nil else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
         guard let state = removeReservationState(matching: reservation) else {
             throw OpalBase.Address.Book.Error.spendReservationNotFound
         }
@@ -123,7 +127,7 @@ extension _OpalBase.Address.Book {
     
     func forceReleaseSpendReservation(identifier: UUID,
                                       outcome: SpendReservation.Outcome = .cancelled) async throws -> SpendReservation? {
-        guard !claimedBCHReservations.contains(identifier) else { return nil }
+        guard claimedBCHInvocations[identifier] == nil else { return nil }
         guard let state = removeReservationState(for: identifier) else {
             return nil
         }
@@ -140,13 +144,13 @@ extension _OpalBase.Address.Book {
     func releaseExpiredSpendReservations(olderThan tolerance: TimeInterval,
                                          currentDate: Date = Date.now) async throws -> [SpendReservation] {
         let expiredStates = spendReservationStates.filter { identifier, state in
-            !claimedBCHReservations.contains(identifier) && currentDate.timeIntervalSince(state.reservedAt) >= tolerance
+            claimedBCHInvocations[identifier] == nil && currentDate.timeIntervalSince(state.reservedAt) >= tolerance
         }
         
         var releasedReservations: [SpendReservation] = .init()
         for (identifier, state) in expiredStates {
             _ = state
-            guard !claimedBCHReservations.contains(identifier),
+            guard claimedBCHInvocations[identifier] == nil,
                   let removedState = removeReservationState(for: identifier) else { continue }
             
             let reservation = SpendReservation(id: identifier,

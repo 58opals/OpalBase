@@ -3,7 +3,6 @@
 import Foundation
 import Testing
 @testable import OpalBase
-@testable import OpalBaseCore
 
 @Suite("Transaction outpoint", .tags(.unit))
 struct TransactionOutpointValidator {

@@ -7,12 +7,10 @@ extension _OpalBase.Network.Fulcrum {
     public struct TransactionClient: OpalBase.Network.TransactionBroadcastClient, OpalBase.Network.TransactionConfirmationClient {
         private let client: Client
         private let timeouts: OpalBase.Network.FulcrumRequestTimeout
-        package let network: OpalBase.Network.Environment
         
         public init(client: Client, timeouts: OpalBase.Network.FulcrumRequestTimeout = .init()) {
             self.client = client
             self.timeouts = timeouts
-            network = client.configuration.network
         }
         
         public func broadcastTransaction(rawTransactionHexadecimal: String) async throws -> String {
@@ -84,15 +82,6 @@ extension _OpalBase.Network.Fulcrum {
                     tipHeight: tipHeight
                 )
             }
-        }
-
-        package func fetchFreshDetailedTransaction(
-            for transactionHash: OpalBase.Transaction.Hash
-        ) async throws -> OpalBase.Transaction.Detail {
-            try await OpalBase.Network.Fulcrum.TransactionReader(
-                client: client,
-                timeouts: timeouts
-            ).fetchFreshDetailedTransaction(for: transactionHash)
         }
 
         static func makeConfirmationStatus<Height: BinaryInteger>(

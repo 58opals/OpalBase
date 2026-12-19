@@ -50,7 +50,7 @@ On 2026-09-16, a disposable consumer requesting exact `0.4.1` from a local clone
 - Recipes document common tasks without forcing readers through advanced domains first.
 - Trust boundaries make secret handling, descriptor-backed sync, `privateAccount` authoring, external signing review, Secure Enclave limits, and redacted diagnostics explicit.
 - Public API guide maps facades in `Sources/OpalBase/Public` to the builder tasks they support.
-- Architecture guide explains package boundaries relative to `OpalCrypto`, `SwiftFulcrum`, `OpalFusion`, and `OpalDiagnostics`.
+- Architecture guide explains package boundaries relative to `OpalCrypto`, `SwiftFulcrum`, and `OpalDiagnostics`.
 - Cash Code v1 readiness separates candidate-profile status, implementation completeness, production evidence, stable release availability, and ecosystem standardization.
 
 ## Notes For Release Notes

@@ -4,7 +4,6 @@ import Foundation
 import Testing
 import OpalBaseTestSupport
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension AccountReadOnlyRuntimeValidator {
     @Test(
@@ -131,25 +130,6 @@ extension AccountReadOnlyRuntimeValidator {
                     )
                 )
             }
-        case .cashFusionReservation:
-        #if os(macOS)
-            await #expect(throws: OpalBase.Account.Error.privateKeyMaterialUnavailable) {
-                _ = try await readOnlyAccount.prepareCashFusionReservation(
-                    request: .init(
-                        selectedInputs: [
-                            Self.makeUnspentOutput(
-                                address: try await readOnlyAccount.selectNextDerivedAddress(for: .receiving).address,
-                                value: 100_000,
-                                hashByte: 0x74
-                            )
-                        ],
-                        outputPolicy: .valuePreserving
-                    )
-                )
-            }
-        #else
-            return
-        #endif
         }
     }
 

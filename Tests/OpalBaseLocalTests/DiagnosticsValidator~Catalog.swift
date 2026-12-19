@@ -6,7 +6,6 @@ import Testing
 import OpalBaseTestSupport
 import SwiftFulcrum
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension DiagnosticsValidator {
     @Test("public diagnostics catalog exposes stable names")
@@ -16,7 +15,6 @@ extension DiagnosticsValidator {
             OpalDiagnostics.Category.account,
             OpalDiagnostics.Category.addressBook,
             OpalDiagnostics.Category.network,
-            OpalDiagnostics.Category.cashFusion,
             OpalDiagnostics.Category.hedge,
             OpalDiagnostics.Category.transaction,
             OpalDiagnostics.Category.claimable,
@@ -24,7 +22,6 @@ extension DiagnosticsValidator {
             OpalDiagnostics.Category.storage
         ])
 
-        #expect(OpalDiagnostics.ErrorCode.all.contains(OpalDiagnostics.ErrorCode.cashFusionReservationFailed))
     }
 
     @Test("public diagnostics catalog contains representative events", arguments: catalogEvents)
@@ -57,7 +54,6 @@ extension DiagnosticsValidator {
         .addressReserveSucceeded,
         .utxoRefreshFailed,
         .spendPrepareStarted,
-        .cashFusionSessionFinalized,
         .claimableShareCodeDecodeFailed,
         .tokenMetadataSyncSucceeded,
         .networkDiagnosticsCountersRecorded,

@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 import Testing
-import OpalBaseCore
+import OpalBase
 
 @Suite("Olivine watch process adapter")
 struct OlivineWatchClientTests {

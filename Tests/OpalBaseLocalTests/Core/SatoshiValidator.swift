@@ -4,7 +4,6 @@ import Foundation
 import Testing
 import OpalBaseTestSupport
 @testable import OpalBase
-@testable import OpalBaseCore
 
 @Suite("OpalBase.Satoshi", .tags(.unit))
 struct SatoshiValidator {

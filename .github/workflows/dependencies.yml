@@ -58,3 +58,9 @@ jobs:
           git ls-files --error-unmatch Package.resolved
           env -u SDKROOT /usr/bin/xcrun swift package resolve
           git diff --exit-code -- Package.resolved
+      - name: Check the package boundary
+        run: |
+          set -eu
+          env -u SDKROOT /usr/bin/xcrun swift package dump-package > "$RUNNER_TEMP/opalbase-manifest.json"
+          env -u SDKROOT /usr/bin/xcrun swift package --force-resolved-versions show-dependencies --format json > "$RUNNER_TEMP/opalbase-graph.json"
+          env -u SDKROOT /usr/bin/xcrun swift scripts/check-package-boundary.swift "$RUNNER_TEMP/opalbase-manifest.json" Package.resolved "$RUNNER_TEMP/opalbase-graph.json"

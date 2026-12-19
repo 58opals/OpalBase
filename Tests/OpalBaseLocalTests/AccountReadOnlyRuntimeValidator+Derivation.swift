@@ -4,7 +4,6 @@ import Foundation
 import Testing
 import OpalBaseTestSupport
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension AccountReadOnlyRuntimeValidator {
     @Test("read-only account derives receive and change addresses matching private runtime")

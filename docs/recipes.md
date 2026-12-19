@@ -218,21 +218,6 @@ Use `WalletTransactionAuthoringInteractor` for token spend, genesis, mint, and c
 
 Review with: `Tests/OpalBaseLocalTests/BitcoinCashMetadataRegistryValidator.swift`, `Tests/OpalBaseLocalTests/WalletTokenMetadataSyncValidator.swift`, and token transaction validators under `Tests/OpalBaseLocalTests`.
 
-## Prepare CashFusion
-
-On macOS, use `CashFusionInteractor(privateAccount:)` for wallet-backed session lifecycle:
-
-```swift
-#if os(macOS)
-let fusion = OpalBase.CashFusionInteractor(privateAccount: account)
-let readiness = try await fusion.evaluateReadiness()
-#endif
-```
-
-Use this when: a wallet-backed CashFusion flow needs to reserve wallet-owned inputs and sign host-owned fusion transactions.
-
-Review with: `Tests/OpalBaseLocalTests/AccountCashFusionReadinessValidator.swift` and `Tests/OpalBaseLocalTests/PublicAPISmokeValidator.swift`.
-
 ## Read Redacted Diagnostics
 
 Use `WalletObservabilityInteractor` for diagnostics records that are already redacted through `OpalDiagnostics`:

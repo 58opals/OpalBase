@@ -3,41 +3,6 @@
 import Foundation
 
 extension _OpalBase.Address.Book {
-    package func reserveUTXOs(_ utxos: Set<OpalBase.Transaction.Output.Unspent>) throws {
-        try utxoStore.reserve(utxos)
-    }
-    
-    package func reserveUTXOs(_ utxos: Set<OpalBase.Transaction.Output.Unspent>,
-                      tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy) throws {
-        try utxoStore.reserve(utxos, tokenSelectionPolicy: tokenSelectionPolicy)
-    }
-    
-    package func releaseUTXOs(_ utxos: Set<OpalBase.Transaction.Output.Unspent>) {
-        utxoStore.release(utxos)
-    }
-
-    package func quarantineMosaicOutpoints(
-        _ outpoints: Set<UTXORepository.Outpoint>,
-        ownerIdentifier: UUID,
-        ownerGeneration: UInt64
-    ) {
-        utxoStore.quarantineMosaicOutpoints(
-            outpoints,
-            ownerIdentifier: ownerIdentifier,
-            ownerGeneration: ownerGeneration
-        )
-    }
-
-    package func releaseMosaicOutpointQuarantine(
-        ownerIdentifier: UUID,
-        ownerGeneration: UInt64
-    ) {
-        utxoStore.releaseMosaicOutpointQuarantine(
-            ownerIdentifier: ownerIdentifier,
-            ownerGeneration: ownerGeneration
-        )
-    }
-    
     func addUTXO(_ utxo: OpalBase.Transaction.Output.Unspent) {
         utxoStore.add(utxo)
     }
@@ -51,7 +16,7 @@ extension _OpalBase.Address.Book {
     }
     
     package func listSpendableUTXOs() -> [OpalBase.Transaction.Output.Unspent] {
-        utxoStore.listSpendableUTXOs()
+        utxoStore.spendableUTXOs(excluding: claimedOutpoints).sorted { $0.compareOrder(before: $1) }
     }
     
     package func listUTXOs(for address: OpalBase.Address) -> [OpalBase.Transaction.Output.Unspent] {
@@ -119,13 +84,14 @@ extension _OpalBase.Address.Book {
     }
     
     func sortSpendableUTXOs(by areInIncreasingOrder: ((OpalBase.Transaction.Output.Unspent, OpalBase.Transaction.Output.Unspent) -> Bool)) async -> [OpalBase.Transaction.Output.Unspent] {
-        utxoStore.sortSpendableUTXOs(by: areInIncreasingOrder)
+        utxoStore.spendableUTXOs(excluding: claimedOutpoints).sorted(by: areInIncreasingOrder)
     }
     
     func sortSpendableUTXOs(by areInIncreasingOrder: ((OpalBase.Transaction.Output.Unspent, OpalBase.Transaction.Output.Unspent) -> Bool),
                             tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy) -> [OpalBase.Transaction.Output.Unspent] {
-        utxoStore.sortSpendableUTXOs(by: areInIncreasingOrder,
-                                     tokenSelectionPolicy: tokenSelectionPolicy)
+        let spendable = utxoStore.spendableUTXOs(excluding: claimedOutpoints)
+        return utxoStore.filterUTXOs(spendable, tokenSelectionPolicy: tokenSelectionPolicy)
+            .sorted(by: areInIncreasingOrder)
     }
 }
 

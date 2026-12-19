@@ -6,7 +6,6 @@ import Testing
 import OpalBaseTestSupport
 import SwiftFulcrum
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension DiagnosticsValidator {
     @Test("recent diagnostics redact sensitive values and use safe field names")
@@ -34,7 +33,7 @@ extension DiagnosticsValidator {
                 "02publickeypayload",
                 "opalclaim:share-code-payload",
                 "claimable secret payload",
-                "fusion participant material payload"
+                "transaction review payload"
             ]
 
             OpalDiagnostics.record(
@@ -66,6 +65,6 @@ extension DiagnosticsValidator {
     private static let forbiddenFieldNameFragments = [
         "mnemonic", "seed", "private_key", "wif", "full_address", "raw_transaction",
         "contract_json", "oracle_message", "oracle_signature", "redeem_script", "raw_proof",
-        "signature", "public_key", "share_code", "claimable_secret", "fusion_participant"
+        "signature", "public_key", "share_code", "claimable_secret", "review_payload"
     ]
 }

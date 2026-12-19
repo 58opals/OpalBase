@@ -34,13 +34,11 @@ extension _OpalBase.Address.Book {
         var utxosByLockingScript: [Data: Set<OpalBase.Transaction.Output.Unspent>]
         var utxosByOutpoint: [Outpoint: OpalBase.Transaction.Output.Unspent]
         package var reservedUTXOs: Set<OpalBase.Transaction.Output.Unspent>
-        var mosaicQuarantinedOutpointsByOwnerIdentifier: [UUID: [UInt64: Set<Outpoint>]]
         
         package init() {
             self.utxosByLockingScript = .init()
             self.utxosByOutpoint = .init()
             self.reservedUTXOs = .init()
-            self.mosaicQuarantinedOutpointsByOwnerIdentifier = .init()
         }
         
         mutating func add(_ utxo: OpalBase.Transaction.Output.Unspent) {
@@ -112,53 +110,13 @@ extension _OpalBase.Address.Book {
             utxosByLockingScript.removeAll()
             utxosByOutpoint.removeAll()
             reservedUTXOs.removeAll()
-            mosaicQuarantinedOutpointsByOwnerIdentifier.removeAll()
         }
 
-        package mutating func quarantineMosaicOutpoints(
-            _ outpoints: Set<Outpoint>,
-            ownerIdentifier: UUID,
-            ownerGeneration: UInt64
-        ) {
-            guard !outpoints.isEmpty else { return }
-            var quarantinedOutpointsByGeneration =
-                mosaicQuarantinedOutpointsByOwnerIdentifier[ownerIdentifier]
-                ?? [:]
-            quarantinedOutpointsByGeneration[ownerGeneration, default: []]
-                .formUnion(outpoints)
-            mosaicQuarantinedOutpointsByOwnerIdentifier[ownerIdentifier] =
-                quarantinedOutpointsByGeneration
-        }
-
-        package mutating func releaseMosaicOutpointQuarantine(
-            ownerIdentifier: UUID,
-            ownerGeneration: UInt64
-        ) {
-            guard var quarantinedOutpointsByGeneration =
-                    mosaicQuarantinedOutpointsByOwnerIdentifier[ownerIdentifier]
-            else {
-                return
-            }
-
-            quarantinedOutpointsByGeneration.removeValue(
-                forKey: ownerGeneration
-            )
-            if quarantinedOutpointsByGeneration.isEmpty {
-                mosaicQuarantinedOutpointsByOwnerIdentifier.removeValue(
-                    forKey: ownerIdentifier
-                )
-            } else {
-                mosaicQuarantinedOutpointsByOwnerIdentifier[ownerIdentifier] =
-                    quarantinedOutpointsByGeneration
-            }
-        }
-        
-        package mutating func reserve(_ utxos: Set<OpalBase.Transaction.Output.Unspent>) throws {
-            try reserve(utxos, tokenSelectionPolicy: .allowTokenUTXOs)
-        }
-        
-        package mutating func reserve(_ utxos: Set<OpalBase.Transaction.Output.Unspent>,
-                              tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy) throws {
+        mutating func reserve(
+            _ utxos: Set<OpalBase.Transaction.Output.Unspent>,
+            tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy,
+            excluding claimedOutpoints: Set<Outpoint>
+        ) throws {
             guard containsExact(utxos, tokenSelectionPolicy: tokenSelectionPolicy) else {
                 throw OpalBase.Address.Book.Error.utxoNotFound
             }
@@ -166,9 +124,8 @@ extension _OpalBase.Address.Book {
             if let conflict = reservedUTXOs.intersection(utxos).first {
                 throw OpalBase.Address.Book.Error.utxoAlreadyReserved(conflict)
             }
-            let quarantinedOutpoints = allMosaicQuarantinedOutpoints
             if let conflict = utxos.first(where: {
-                quarantinedOutpoints.contains(Outpoint($0))
+                claimedOutpoints.contains(Outpoint($0))
             }) {
                 throw OpalBase.Address.Book.Error.utxoAlreadyReserved(conflict)
             }

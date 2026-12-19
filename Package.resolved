@@ -1,5 +1,5 @@
 {
-  "originHash" : "d43327d41c4c1656809ead895dad0a6daf6184cea32663874387da3064c81057",
+  "originHash" : "18160790304121d026400657eee0f04a4e3fb2e47643cfdbbeb4294927acbf72",
   "pins" : [
     {
       "identity" : "opalcrypto",
@@ -15,14 +15,6 @@
       "location" : "https://github.com/58opals/OpalDiagnostics.git",
       "state" : {
         "revision" : "393325d11591bf87c65288f7755337491b4b41b1"
-      }
-    },
-    {
-      "identity" : "opalfusion",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/58opals/OpalFusion.git",
-      "state" : {
-        "revision" : "bd95c8814166620a940eea066a04b5ca3c3de89c"
       }
     },
     {

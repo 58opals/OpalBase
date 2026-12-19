@@ -91,8 +91,7 @@ extension _OpalBase.Address.Book {
 
     func acquireSnapshotRefresh() throws -> UUID {
         try requireSnapshotRefreshAccess()
-        guard claimedBCHReservations.isEmpty else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
-        try inventory.requireNoMosaicReservations()
+        guard claimedBCHInvocations.isEmpty else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
         let owner = UUID()
         snapshotRefreshOwner = owner
         return owner
@@ -103,7 +102,7 @@ extension _OpalBase.Address.Book {
         snapshotRefreshOwner = nil
     }
 
-    package func requireSnapshotRefreshAccess(ownedBy owner: UUID? = nil) throws {
+    func requireSnapshotRefreshAccess(ownedBy owner: UUID? = nil) throws {
         guard snapshotRefreshOwner == owner else {
             throw Error.snapshotRefreshInProgress
         }
@@ -111,10 +110,8 @@ extension _OpalBase.Address.Book {
 
     func refresh(with snapshot: Snapshot, snapshotRefreshOwner: UUID? = nil) async throws {
         try requireSnapshotRefreshAccess(ownedBy: snapshotRefreshOwner)
-        // Snapshot data contains no live reservation authority. It may restore
-        // a fresh book, but cannot replace an active Mosaic output lease.
-        guard claimedBCHReservations.isEmpty else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
-        try inventory.requireNoMosaicReservations()
+        // Snapshots cannot replace the live authority of a claimed submission.
+        guard claimedBCHInvocations.isEmpty else { throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed }
         let entrySnapshots = snapshot.receivingEntries + snapshot.changeEntries
         try validateEntryUsage(in: snapshot.receivingEntries, expected: .receiving)
         try validateEntryUsage(in: snapshot.changeEntries, expected: .change)

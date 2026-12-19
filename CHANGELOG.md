@@ -6,7 +6,6 @@ All notable public-facing changes to Opal Base are tracked here.
 
 ### Added
 
-- Added the `OpalBaseCore` product for ordinary Bitcoin Cash wallet APIs. The existing `OpalBase` product remains a source-compatible umbrella and owns the optional privacy integrations.
 - Added confirmed-address recovery frontiers and durable external BCH payment APIs for fixed transaction review, immutable finalized bytes, atomic reservation handoff and exact-claim reconciliation.
 
 - Added the Opal-owned Cash Code v1 candidate implementation: strict `cashcode:`/`cashcodetest:` codec, sender and receiver derivation, exact transaction matching, transport-neutral and Fulcrum candidate readers, deterministic public conformance vectors, bounded confirmed restoration, deterministic mempool replacement, trusted reorganization rollback and replay, generation-staged public-only state, authorized receiving-capability rederivation, exact UTXO confirmation, opaque-key spend plans, account-backed sender preparation, and cancellable bounded Schnorr prefix grinding.
@@ -17,7 +16,7 @@ All notable public-facing changes to Opal Base are tracked here.
 - Made secret-persistence policy construction-bound for the next explicitly breaking pre-1.0 release. `Storage`, `Security`, custom `StoredMnemonicPersistence`, persistence sessions, and the secret interactor now require or inherit one explicit root policy instead of defaulting or accepting per-save fallback overrides; migration guidance is in the public API guide.
 - Made Cash Code spend-plan build and reservation disposition single-use across every plan copy and exposed catchable lifecycle errors, including terminal uncertain disposition failure.
 - Added a public [Cash Code v1 readiness](docs/cash-code-readiness.md) source of truth that separates implementation completeness, production readiness, stable release availability, and ecosystem standardization.
-- Pinned `SwiftFulcrum`, `OpalFusion`, `OpalCrypto`, and `OpalDiagnostics` to exact public integration revisions; consumers retain their own `Package.resolved` for the complete graph.
+- Pinned `SwiftFulcrum`, `OpalCrypto`, and `OpalDiagnostics` to exact public integration revisions; consumers retain their own `Package.resolved` for the complete graph.
 - Replaced the experimental reusable-payment-address closure scaffold with
   profile-aware value APIs; legacy Electron Cash `paycode:` values are now
   strict read-only migration data and cannot be generated, sent to, or matched
@@ -28,11 +27,16 @@ All notable public-facing changes to Opal Base are tracked here.
 
 ### Removed
 
+- The `OpalBaseCore` product and module have been replaced by `OpalBase`. Update product references and imports, then rebuild consumers.
+- Removed the macOS CashFusion wallet integration and its diagnostic identifiers, the Mosaic wallet-host SPI, and the Fusion package dependency.
+
 - Temporarily removed the source-breaking experimental `OpalBase.Hedge` public API and its `OpalHedge` dependency while OpalHedge is not ready for adoption. Reintroducing AnyHedge will use a newly reviewed API.
 
 ### Fixed
 
-- Enforced immutable Mosaic broadcast approval through the final Fulcrum send handoff. Missing or expired authority cannot start a new send, while exact already-present transactions retain reconciliation after expiry. Custom transaction transports must explicitly provide the guarded-send capability.
+- Keep claimed BCH inputs excluded when a refresh removes them and a later refresh rediscovers them before submission reconciliation.
+- Support guarded transaction broadcast at the Fulcrum send handoff.
+
 - Bounded branch-and-bound coin selection and added a deterministic fallback so adversarial UTXO sets cannot trigger exponential recursion.
 - Rejected snapshots with excessive implicit address spans and made address inventory restoration atomic on derivation failure.
 - Preserved duplicate non-fungible token occurrences when computing, netting, persisting, and restoring transaction history.

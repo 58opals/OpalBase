@@ -2,9 +2,11 @@
 
 Opal Base exposes a workflow-shaped API under the `OpalBase.*` namespace. Builder-facing integrations should start from the public facades in `Sources/OpalBase/Public` and only drop lower when custom storage, networking, transaction handling, or protocol research requires it.
 
-For the experimental macOS Mosaic SPI, follow the [local wallet integration recipe](mosaic-local-integration.md). It covers scoped reservation ownership, expiry, durable disposition and restart obligations without enabling live operation.
-
 ## Unreleased Source Migration
+
+Select the `OpalBase` library product and use `import OpalBase`. If your target used `OpalBaseCore`, update the product dependency, imports, and any module-qualified names, then rebuild. The module change affects binary compatibility.
+
+The macOS CashFusion account, session, and interactor APIs and the Mosaic wallet-host SPI have been removed. Remove calls, imports, and diagnostics references for those integrations when adopting this version.
 
 The construction-bound secret-persistence cleanup is a source-breaking change intended for the next explicitly breaking pre-1.0 release; it is not a patch-release compatibility change. Replace defaulted `Storage` construction with an explicit `ValueClient`, `Security`, and `secretPersistencePolicy`. Replace defaulted `Security` construction with `makePlaintextOnly()` only for an intentional plaintext provider, or provide concrete encrypt/decrypt closures. Bind `WalletSecurityProfile.secretPersistencePolicy` when constructing the storage or custom `StoredMnemonicPersistence` root, then call save methods without policy, profile, or fallback overrides. A custom `StoredMnemonicPersistence` save closure receives that already-bound policy so the backend can implement the selected provider or legacy-fallback behavior.
 
@@ -17,7 +19,7 @@ The construction-bound secret-persistence cleanup is a source-breaking change in
 
 ## Durable ordinary BCH contracts
 
-Select the `OpalBaseCore` product and import `OpalBaseCore` for the ordinary BCH dependency boundary. Existing `import OpalBase` integrations retain the compatibility umbrella. `SpendPlan.review(network:)` freezes an unsigned Schnorr template; `finalize(network:)` signs those exact reviewed outputs once. `claimAndHandoff(_:using:admission:)` combines exact live reservation claim and synchronous transport ownership under caller middleware, while `TransactionRelayAttempt.value()` preserves accepted relay independently of cleanup failure. After affirmative public reconciliation, `completeClaimedReservationAfterReconciliation()` ends the exact claimed invocation and releases local ownership without deleting refreshed UTXOs; the caller retains its durable gate until disposal succeeds.
+`SpendPlan.review(network:)` freezes an unsigned Schnorr template; `finalize(network:)` signs those exact reviewed outputs once. `claimAndHandoff(_:using:admission:)` combines exact live reservation claim and synchronous transport ownership under caller middleware, while `TransactionRelayAttempt.value()` preserves accepted relay independently of cleanup failure. After affirmative public reconciliation, `completeClaimedReservationAfterReconciliation()` ends the exact claimed invocation and releases local ownership without deleting refreshed UTXOs; the caller retains its durable gate until disposal succeeds.
 
 `Account.refreshConfirmedAddressFrontier`, `boundedReceivingAddress(at:frontier:)`, and `prepareBoundedSpend` provide the fixed twenty-entry receive window and frontier-compatible change candidate. Applications own durable issuance, request identity, policy, continuity, spending restrictions and retained-byte recovery. See [Durable BCH integration](durable-bch.md) for the complete contract and its provider/reorganization limits.
 
@@ -140,19 +142,13 @@ External signing boundary scaffold. It carries an unsigned Bitcoin Cash transact
 
 Typical tasks: pass review material to an app-owned QR, file, hardware-device, or offline UI flow without exposing account internals.
 
-## Token, Fusion, Claimable, And Diagnostics Facades
+## Token, Claimable, And Diagnostics Facades
 
 ### `WalletAssetInteractor`
 
 Asset lane for token holdings and token metadata. Read-oriented inventory/metadata operations can use `account`; mint authoring remains explicit through the `privateAccount` initializer.
 
 Typical tasks: load token inventory, fetch/upsert token metadata through a metadata wallet, make a token metadata snapshot, and prepare token minting when private account authority is intentionally provided.
-
-### `CashFusionInteractor`
-
-macOS CashFusion lane for session lifecycle and coordinator state using explicit wallet-owned private account authority.
-
-Typical tasks: evaluate CashFusion readiness and prepare a CashFusion session from a caller-provided coordinator configuration and request.
 
 ### `ClaimableInteractor`
 
@@ -245,7 +241,7 @@ These primitives are intentionally public because they are part of the Bitcoin C
 
 ## Where To See It Running
 
-- `Tests/OpalBaseLocalTests/PublicAPISmokeValidator.swift` covers public-surface composition across wallet, descriptor, receive, storage, token metadata, CashFusion, claimable, and diagnostics areas.
+- `Tests/OpalBaseLocalTests/PublicAPISmokeValidator.swift` covers public-surface composition across wallet, descriptor, receive, storage, token metadata, claimable, and diagnostics areas.
 - `Tests/OpalBaseLocalTests/WalletTrustDomainInteractorValidator.swift` checks trust-domain interactor separation.
 - `Tests/OpalBaseLocalTests/WalletSecurityProfileValidator.swift` checks offline signer posture and secret persistence policy behavior.
 - `Tests/OpalBaseNetworkTests/NetworkLiveSmokeValidator.swift` shows opt-in live Fulcrum usage behind `OPAL_RUN_LIVE_NETWORK_TESTS` and `OPAL_FULCRUM_URL`.

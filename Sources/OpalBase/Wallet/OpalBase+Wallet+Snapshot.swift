@@ -49,9 +49,7 @@ extension _OpalBase.Wallet {
         let preparedAccounts = try await prepareSnapshotAccounts(snapshot.accounts)
         var heldBooks: [UInt32: (account: OpalBase.Account, book: OpalBase.Address.Book, owner: UUID)] = [:]
         do {
-            // Hold omitted books too. Once all are held, no new output lease
-            // can invalidate the prevalidated, unsuspended book refreshes or
-            // enter before membership replacement.
+            // Hold omitted books too so claims cannot begin during membership replacement.
             for (index, account) in accounts.sorted(by: { $0.key < $1.key }) {
                 let book = account.addressBook
                 let owner = try await book.acquireSnapshotRefresh()

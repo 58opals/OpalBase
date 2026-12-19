@@ -4,18 +4,6 @@ import Foundation
 
 extension _OpalBase.Address.Book {
     package struct Inventory {
-        package struct MosaicReservationOwner: Equatable, Sendable {
-            package init(identifier: UUID, generation: UInt64) {
-                self.identifier = identifier
-                self.generation = generation
-            }
-
-            let identifier: UUID
-            let generation: UInt64
-        }
-
-        // Process-local authority, discarded together with reservation flags on restore.
-        private var mosaicReservationOwners: [OpalBase.Address: MosaicReservationOwner] = [:]
         private var bucket: UsageBucket
         private var addressIndex: [OpalBase.Address: (usage: OpalBase.Key.DerivationPath.Usage, index: Int)]
         private var cacheValidityDurationValue: TimeInterval
@@ -93,12 +81,6 @@ extension _OpalBase.Address.Book {
         }
         
         mutating func mark(address: OpalBase.Address, isUsed: Bool) throws -> Entry {
-            if mosaicReservationOwners[address] != nil, isUsed {
-                // Chain observations may mark a leased address used, but do
-                // not possess authority to retire its reservation.
-                return try updateEntry(for: address) { $0.isUsed = true }
-            }
-            try requireNoMosaicReservation(address: address)
             return try updateEntry(for: address) { entry in
                 entry.isUsed = isUsed
                 entry.isReserved = false
@@ -106,7 +88,6 @@ extension _OpalBase.Address.Book {
         }
         
         mutating func reserve(address: OpalBase.Address) throws -> Entry {
-            try requireNoMosaicReservation(address: address)
             guard let currentEntry = findEntry(for: address) else { throw OpalBase.Address.Book.Error.addressNotFound }
             guard !currentEntry.isReserved else { throw OpalBase.Address.Book.Error.entryAlreadyReserved(currentEntry) }
             
@@ -117,55 +98,12 @@ extension _OpalBase.Address.Book {
         }
         
         package mutating func releaseReservation(address: OpalBase.Address, shouldKeepUsed: Bool) throws -> Entry {
-            try requireNoMosaicReservation(address: address)
             return try updateEntry(for: address) { entry in
                 entry.isUsed = shouldKeepUsed
                 entry.isReserved = false
             }
         }
 
-        package mutating func reserveMosaicEntry(
-            address: OpalBase.Address,
-            ownedBy owner: MosaicReservationOwner
-        ) throws -> Entry {
-            try requireNoMosaicReservation(address: address)
-            let entry = try reserve(address: address)
-            mosaicReservationOwners[address] = owner
-            return entry
-        }
-
-        package mutating func retireMosaicEntry(
-            address: OpalBase.Address,
-            ownedBy owner: MosaicReservationOwner
-        ) throws -> Entry {
-            guard let entry = findEntry(for: address) else {
-                throw OpalBase.Address.Book.Error.addressNotFound
-            }
-            let existingOwner = mosaicReservationOwners[address]
-            guard (!entry.isReserved && existingOwner == nil) || existingOwner == owner else {
-                throw OpalBase.Address.Book.Error.entryAlreadyReserved(entry)
-            }
-            let retired = try updateEntry(for: address) { entry in
-                entry.isUsed = true
-                entry.isReserved = false
-            }
-            mosaicReservationOwners[address] = nil
-            return retired
-        }
-
-        private func requireNoMosaicReservation(address: OpalBase.Address) throws {
-            if mosaicReservationOwners[address] != nil,
-               let entry = findEntry(for: address) {
-                throw OpalBase.Address.Book.Error.entryAlreadyReserved(entry)
-            }
-        }
-
-        func requireNoMosaicReservations() throws {
-            if let entry = allEntries.first(where: { mosaicReservationOwners[$0.address] != nil }) {
-                throw OpalBase.Address.Book.Error.entryAlreadyReserved(entry)
-            }
-        }
-        
         private mutating func updateEntry(for address: OpalBase.Address,
                                           _ update: (inout Entry) -> Void) throws -> Entry {
             guard let location = locateEntry(for: address),

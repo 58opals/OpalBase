@@ -4,7 +4,6 @@ import Foundation
 import Testing
 import OpalBaseTestSupport
 @testable import OpalBase
-@testable import OpalBaseCore
 
 @Suite("OpalBase.Wallet.Fulcrum", .tags(.unit, .wallet))
 struct WalletFulcrumAddressValidator {

@@ -5,7 +5,6 @@ import OpalCrypto
 import Testing
 import OpalBaseTestSupport
 @testable import OpalBase
-@testable import OpalBaseCore
 
 @Suite("OpalBase.Storage persistence (OpalBase.Network)", .tags(.integration, .network))
 struct StoragePersistenceNetworkSyncValidator {

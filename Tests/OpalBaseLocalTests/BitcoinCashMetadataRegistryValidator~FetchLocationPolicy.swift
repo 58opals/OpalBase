@@ -3,7 +3,6 @@
 import Foundation
 import Testing
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension BitcoinCashMetadataRegistryValidator {
     @Test("registry fetcher rejects local and reserved locations before requesting")

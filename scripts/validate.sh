@@ -38,7 +38,7 @@ test_command() {
         --force-resolved-versions --jobs 2 --no-parallel "$@"
 }
 test_command list >"$work/discovered"
-grep -E '^OpalBase(CoreTests|LocalTests|NetworkTests)[.]' "$work/discovered" >"$work/all"
+grep -E '^OpalBase(LocalTests|NetworkTests)[.]' "$work/discovered" >"$work/all"
 case "$lane" in
     develop) filter='[.](PublicAPISmokeValidator|BCHDurableContractsTests|WalletSecurityProfileValidator)/'
         grep -E -- "$filter" "$work/all" >"$work/selected" || { printf '%s\n' 'Development selection matched no tests.' >&2; exit 1; } ;;

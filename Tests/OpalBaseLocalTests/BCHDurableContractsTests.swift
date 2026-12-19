@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import OpalBaseCore
+@testable import OpalBase
 
 @Suite("Durable BCH contracts")
 struct BCHDurableContractsTests {
@@ -172,6 +172,46 @@ struct BCHDurableContractsTests {
         await #expect(throws: OpalBase.BCHSubmissionError.inactiveReservation) {
             try await plan.completeClaimedReservationAfterReconciliation()
         }
+    }
+
+    @Test(
+        "A lost submission response quarantines rediscovered inputs until reconciliation",
+        arguments: [false, true]
+    )
+    func lostResponseQuarantinesRediscoveredInputs(admissionThrows: Bool) async throws {
+        let (account, plan, selected) = try await makePlan()
+        let finalized = try await plan.finalize(network: .mainnet)
+        let book = await account.addressBook
+        let submitted = Mutex<[Data]>([])
+        enum SubmissionFailure: Error { case responseLost, admissionFailedAfterHandoff }
+        let relay = OpalBase.TransactionRelay(network: .mainnet) { transaction in
+            submitted.withLock { $0.append(transaction.rawBytes) }
+            return .init { throw SubmissionFailure.responseLost }
+        }
+        if admissionThrows {
+            await #expect(throws: SubmissionFailure.admissionFailedAfterHandoff) {
+                _ = try await plan.claimAndHandoff(finalized, using: relay) { handoff in
+                    _ = try handoff()
+                    throw SubmissionFailure.admissionFailedAfterHandoff
+                }
+            }
+        } else {
+            let attempt = try await plan.claimAndHandoff(finalized, using: relay, admission: { try $0() })
+            await #expect(throws: SubmissionFailure.responseLost) { _ = try await attempt.value() }
+        }
+
+        await #expect(throws: OpalBase.BCHSubmissionError.reservationAlreadyClaimed) {
+            _ = try await plan.claimAndHandoff(finalized, using: relay, admission: { try $0() })
+        }
+
+        await book.replaceUTXOs(with: [])
+        await book.replaceUTXOs(with: [selected])
+        #expect(await book.listUTXOs() == [selected])
+        #expect(await book.listSpendableUTXOs().isEmpty)
+        #expect(submitted.withLock { $0 } == [finalized.rawBytes])
+
+        try await plan.completeClaimedReservationAfterReconciliation()
+        #expect(await book.listSpendableUTXOs() == [selected])
     }
 
     @Test("Bounded change stays at its branch frontier through cancellation and no-change completion")

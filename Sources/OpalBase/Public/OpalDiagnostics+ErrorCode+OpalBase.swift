@@ -26,10 +26,6 @@ public extension OpalDiagnostics.ErrorCode {
     static let networkEncoding = Self(rawValue: "network.encoding")
     static let networkDecoding = Self(rawValue: "network.decoding")
     static let networkProtocolViolation = Self(rawValue: "network.protocol_violation")
-    static let cashFusionInvalidRequest = Self(rawValue: "cash_fusion.invalid_request")
-    static let cashFusionReservationFailed = Self(rawValue: "cash_fusion.reservation_failed")
-    static let cashFusionOutputReservationFailed = Self(rawValue: "cash_fusion.output_reservation_failed")
-    static let cashFusionSessionFailed = Self(rawValue: "cash_fusion.session_failed")
     static let claimableInvalidEnvelope = Self(rawValue: "claimable.invalid_envelope")
     static let claimableInvalidShareCode = Self(rawValue: "claimable.invalid_share_code")
     static let claimableStatusFailed = Self(rawValue: "claimable.status_failed")
@@ -54,8 +50,6 @@ public extension OpalDiagnostics.ErrorCode {
         addressReservationFailed,
         networkTransport, networkServer, networkTimeout, networkEncoding,
         networkDecoding, networkProtocolViolation,
-        cashFusionInvalidRequest, cashFusionReservationFailed,
-        cashFusionOutputReservationFailed, cashFusionSessionFailed,
         claimableInvalidEnvelope, claimableInvalidShareCode, claimableStatusFailed,
         transactionInvalid, transactionInsufficientFunds, transactionBuildFailed,
         transactionBroadcastFailed,
@@ -233,16 +227,6 @@ private extension OpalDiagnostics.ErrorCode {
             .accountTransactionBuildFailed
         case .tokenSelectionFailed:
             .accountCoinSelectionFailed
-        case .cashFusionHasNoSelectedInputs,
-             .cashFusionHasNoOutputAmounts,
-             .cashFusionCannotSpendTokenUTXOs,
-             .cashFusionUnsupportedSelectedInputs,
-             .cashFusionOutputAmountBelowMinimum:
-            .cashFusionInvalidRequest
-        case .cashFusionReservationFailed:
-            .cashFusionReservationFailed
-        case .cashFusionOutputReservationFailed:
-            .cashFusionOutputReservationFailed
         }
     }
 

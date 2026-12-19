@@ -4,6 +4,17 @@ import Foundation
 
 // MARK: - State
 extension _OpalBase.Address.Book {
+    // A claim can outlive the current UTXO inventory, so use its retained inputs.
+    var claimedOutpoints: Set<UTXORepository.Outpoint> {
+        var outpoints: Set<UTXORepository.Outpoint> = []
+        for identifier in claimedBCHInvocations.keys {
+            if let state = spendReservationStates[identifier] {
+                outpoints.formUnion(state.utxos.map(UTXORepository.Outpoint.init))
+            }
+        }
+        return outpoints
+    }
+
     func findMatchingReservation(for utxos: Set<OpalBase.Transaction.Output.Unspent>) -> (identifier: UUID, state: SpendReservation.State)? {
         spendReservationStates.first { _, state in
             state.utxos.hasExactPayloads(matching: utxos)

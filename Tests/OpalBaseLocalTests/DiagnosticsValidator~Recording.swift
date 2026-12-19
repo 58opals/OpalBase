@@ -6,7 +6,6 @@ import Testing
 import OpalBaseTestSupport
 import SwiftFulcrum
 @testable import OpalBase
-@testable import OpalBaseCore
 
 extension DiagnosticsValidator {
     @Test("trace convenience scopes preserve main actor captures")
@@ -131,7 +130,7 @@ extension DiagnosticsValidator {
         let records = OpalDiagnostics.withConfiguration(diagnosticsConfiguration()) {
             recordLevelFixtureDiagnostics()
             return OpalDiagnostics.recentRecords(category: OpalDiagnostics.Category.wallet) +
-                OpalDiagnostics.recentRecords(category: OpalDiagnostics.Category.cashFusion)
+                OpalDiagnostics.recentRecords(category: OpalDiagnostics.Category.claimable)
         }
 
         #expect(records.first {
@@ -144,7 +143,7 @@ extension DiagnosticsValidator {
             $0.event == OpalDiagnostics.Event.walletCreateFailed
         }?.level == .error)
         #expect(records.first {
-            $0.event == OpalDiagnostics.Event.cashFusionSessionFinalized
+            $0.event == OpalDiagnostics.Event.claimableEnvelopeEncoded
         }?.level == .notice)
 
         let noticeRecords = OpalDiagnostics.withConfiguration(
@@ -158,7 +157,7 @@ extension DiagnosticsValidator {
         #expect(!visibleEvents.contains(OpalDiagnostics.Event.walletCreateStarted))
         #expect(!visibleEvents.contains(OpalDiagnostics.Event.walletCreateSucceeded))
         #expect(visibleEvents.contains(OpalDiagnostics.Event.walletCreateFailed))
-        #expect(visibleEvents.contains(OpalDiagnostics.Event.cashFusionSessionFinalized))
+        #expect(visibleEvents.contains(OpalDiagnostics.Event.claimableEnvelopeEncoded))
     }
 
     @Test("network diagnostic events record through OpalDiagnostics")
@@ -216,8 +215,8 @@ extension DiagnosticsValidator {
             category: OpalDiagnostics.Category.wallet
         )
         OpalDiagnostics.record(
-            OpalDiagnostics.Event.cashFusionSessionFinalized,
-            category: OpalDiagnostics.Category.cashFusion
+            OpalDiagnostics.Event.claimableEnvelopeEncoded,
+            category: OpalDiagnostics.Category.claimable
         )
     }
 }

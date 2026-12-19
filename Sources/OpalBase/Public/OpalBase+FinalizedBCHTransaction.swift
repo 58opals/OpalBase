@@ -253,7 +253,7 @@ extension OpalBase.Address.Book {
               entry.derivationPath == state.entry.derivationPath else {
             throw OpalBase.BCHSubmissionError.inactiveReservation
         }
-        guard allowClaimed || !claimedBCHReservations.contains(reservation.id) else {
+        guard allowClaimed || claimedBCHInvocations[reservation.id] == nil else {
             throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed
         }
         guard allowClaimed || spendReservationExpirationInterval <= 0 ||
@@ -289,30 +289,26 @@ extension OpalBase.Address.Book {
                   retained.rawBytes == finalized.rawBytes, retained.network == finalized.network else {
                 throw OpalBase.BCHSubmissionError.invalidTransaction
             }
-            claimedBCHReservations.insert(reservation.id)
-            cancelAutomaticSpendReservationRelease(for: reservation.id)
-            do {
-                let invocation = try relay.begin(retained)
-                actual = invocation
-                return invocation
-            } catch {
-                claimedBCHReservations.remove(reservation.id)
-                scheduleAutomaticSpendReservationRelease(for: reservation.id)
-                throw error
+
+            // The actor cannot suspend between starting the relay and recording its claim.
+            let invocation = try relay.begin(retained)
+            let hadChange = retained.change != nil
+            let completion = invocation.completing {
+                try await self.completeClaimedBCHReservation(reservation, hadChange: hadChange)
             }
+            claimedBCHInvocations[reservation.id] = completion
+            cancelAutomaticSpendReservationRelease(for: reservation.id)
+            actual = invocation
+            return invocation
         }
-        guard let actual, returned === actual else { throw OpalBase.BCHSubmissionError.invalidAdmission }
-        let hadChange = finalizedBCHTransactions[reservation.id]?.change != nil
-        let completion = actual.completing {
-            try await self.completeClaimedBCHReservation(reservation, hadChange: hadChange)
+        guard let actual, returned === actual, let completion = claimedBCHInvocations[reservation.id] else {
+            throw OpalBase.BCHSubmissionError.invalidAdmission
         }
-        claimedBCHInvocations[reservation.id] = completion
         return completion
     }
 
     func completeReconciledBCHReservation(_ reservation: SpendReservation) async throws {
-        guard claimedBCHReservations.contains(reservation.id),
-              let invocation = claimedBCHInvocations[reservation.id] else { throw OpalBase.BCHSubmissionError.inactiveReservation }
+        guard let invocation = claimedBCHInvocations[reservation.id] else { throw OpalBase.BCHSubmissionError.inactiveReservation }
         // This exact claim owns this invocation. End it before changing lease ownership;
         // suspension releases the actor, and all ownership is revalidated afterward.
         await invocation.cancelAndWait()
@@ -320,7 +316,7 @@ extension OpalBase.Address.Book {
             throw OpalBase.BCHSubmissionError.inactiveReservation
         }
         try requireSnapshotRefreshAccess()
-        guard claimedBCHReservations.contains(reservation.id),
+        guard claimedBCHInvocations[reservation.id] === invocation,
               let state = spendReservationStates[reservation.id], state.reservedAt == reservation.reservationDate,
               let entry = findEntry(for: state.entry.address), entry.derivationPath == state.entry.derivationPath,
               !spendReservationStates.contains(where: { $0.key != reservation.id && ($0.value.entry.address == state.entry.address || !$0.value.utxos.isDisjoint(with: state.utxos)) }) else {
@@ -330,7 +326,6 @@ extension OpalBase.Address.Book {
         // End ownership only; the synchronized UTXO inventory remains authoritative.
         _ = try releaseReservation(address: state.entry.address, shouldKeepUsed: entry.isUsed || state.hasBeenUsedPreviously)
         utxoStore.release(state.utxos)
-        claimedBCHReservations.remove(reservation.id)
         _ = removeReservationState(matching: reservation)
     }
 
@@ -339,8 +334,6 @@ extension OpalBase.Address.Book {
         guard let state = removeReservationState(matching: reservation) else {
             throw OpalBase.BCHSubmissionError.inactiveReservation
         }
-        claimedBCHReservations.remove(reservation.id)
-        finalizedBCHTransactions.removeValue(forKey: reservation.id)
         utxoStore.remove(Array(state.utxos))
         _ = try releaseReservation(address: state.entry.address, shouldKeepUsed: hadChange || state.hasBeenUsedPreviously)
     }

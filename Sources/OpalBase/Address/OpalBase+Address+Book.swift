@@ -41,7 +41,6 @@ extension _OpalBase.Address {
         var bchSpendReviews: [UUID: OpalBase.BCHSpendReview] = [:]
         var boundedBCHFrontierRevisions: [UUID: UUID] = [:]
         var finalizedBCHTransactions: [UUID: OpalBase.FinalizedBCHTransaction] = [:]
-        var claimedBCHReservations: Set<UUID> = []
         var claimedBCHInvocations: [UUID: OpalBase.TransactionRelayAttempt] = [:]
         var snapshotRefreshOwner: UUID?
         

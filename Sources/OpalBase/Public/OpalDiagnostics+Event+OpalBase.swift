@@ -44,12 +44,6 @@ public extension OpalDiagnostics.Event {
     static let transactionBroadcastSucceeded = Self(rawValue: "opalbase.transaction.broadcast.succeeded")
     static let transactionBroadcastFailed = Self(rawValue: "opalbase.transaction.broadcast.failed")
 
-    static let cashFusionReadinessEvaluated = Self(rawValue: "opalbase.cash_fusion.readiness.evaluated")
-    static let cashFusionSessionPrepared = Self(rawValue: "opalbase.cash_fusion.session.prepared")
-    static let cashFusionSessionPrepareFailed = Self(rawValue: "opalbase.cash_fusion.session.prepare.failed")
-    static let cashFusionSessionStarted = Self(rawValue: "opalbase.cash_fusion.session.started")
-    static let cashFusionSessionFinalized = Self(rawValue: "opalbase.cash_fusion.session.finalized")
-
     static let hedgeParticipantMaterialReserveStarted = Self(rawValue: "opalbase.hedge.participant_material.reserve.started")
     static let hedgeParticipantMaterialReserved = Self(rawValue: "opalbase.hedge.participant_material.reserved")
     static let hedgeParticipantMaterialReserveFailed = Self(rawValue: "opalbase.hedge.participant_material.reserve.failed")
@@ -99,8 +93,6 @@ public extension OpalDiagnostics.Event {
         spendPrepareStarted, spendPrepareSucceeded, spendPrepareFailed,
         transactionBuildStarted, transactionBuildSucceeded, transactionBuildFailed,
         transactionBroadcastStarted, transactionBroadcastSucceeded, transactionBroadcastFailed,
-        cashFusionReadinessEvaluated, cashFusionSessionPrepared, cashFusionSessionPrepareFailed,
-        cashFusionSessionStarted, cashFusionSessionFinalized,
         hedgeParticipantMaterialReserveStarted,
         hedgeParticipantMaterialReserved,
         hedgeParticipantMaterialReserveFailed,
