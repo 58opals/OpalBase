@@ -116,13 +116,6 @@ extension _OpalBase.Transaction.History.Record {
                                           verificationMetadata: verificationMetadata)
     }
 
-    mutating func resetVerification(for status: OpalBase.Transaction.History.Status,
-                                    timestamp: Date) {
-        verificationMetadata.synchronize(with: status,
-                                         timestamp: timestamp,
-                                         shouldResetExistingVerification: true)
-    }
-
     mutating func updateVerification(status: OpalBase.Transaction.History.Status.Verification,
                                      proof: OpalBase.Transaction.MerkleProof?,
                                      verifiedHeight: UInt32?,
@@ -136,16 +129,6 @@ extension _OpalBase.Transaction.History.Record {
     mutating func updateTokenDelta(_ tokenDelta: TokenDelta) {
             self.tokenDelta = tokenDelta
         }
-    
-    mutating func markAsPendingAfterReorganization(timestamp: Date) {
-        status = .pending
-        chainMetadata.height = -1
-        confirmationMetadata.height = nil
-        confirmationMetadata.confirmedAt = nil
-        verificationMetadata.synchronize(with: .pending,
-                                         timestamp: timestamp,
-                                         shouldResetExistingVerification: true)
-    }
     
     private mutating func applyEntryDetails(from entry: OpalBase.Transaction.History.Entry,
                                             scriptHash: String,

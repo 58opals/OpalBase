@@ -29,7 +29,7 @@ extension _OpalBase.Address.Book {
     
     func makeUTXOChangeSet(for address: OpalBase.Address,
                            with utxos: [OpalBase.Transaction.Output.Unspent],
-                           timestamp: Date = .now) throws -> OpalBase.Address.Book.UTXOChangeSet {
+                           timestamp: Date = .now) throws -> OpalBase.Account.UTXOChangeSet {
         guard contains(address: address) else { throw OpalBase.Address.Book.Error.addressNotFound }
 
         let lockingScript = address.lockingScript.data
@@ -50,7 +50,7 @@ extension _OpalBase.Address.Book {
         }
         let previousUnspentOutputs = listUTXOs(for: address)
         let orderedUnspentOutputs = utxos.sorted { $0.compareOrder(before: $1) }
-        return try OpalBase.Address.Book.UTXOChangeSet(address: address,
+        return try OpalBase.Account.UTXOChangeSet(address: address,
                                               previous: previousUnspentOutputs,
                                               updated: orderedUnspentOutputs,
                                               timestamp: timestamp)
@@ -58,7 +58,7 @@ extension _OpalBase.Address.Book {
     
     func replaceUTXOs(for address: OpalBase.Address,
                       with utxos: [OpalBase.Transaction.Output.Unspent],
-                      timestamp: Date = .now) throws -> OpalBase.Address.Book.UTXOChangeSet {
+                      timestamp: Date = .now) throws -> OpalBase.Account.UTXOChangeSet {
         let changeSet = try makeUTXOChangeSet(for: address,
                                               with: utxos,
                                               timestamp: timestamp)
@@ -73,14 +73,6 @@ extension _OpalBase.Address.Book {
 
     package func removeUTXO(_ utxo: OpalBase.Transaction.Output.Unspent) {
         utxoStore.remove(utxo)
-    }
-    
-    func findUTXO(matching input: OpalBase.Transaction.Input) -> OpalBase.Transaction.Output.Unspent? {
-        utxoStore.findUTXO(matching: input)
-    }
-    
-    func sortUTXOs(by areInIncreasingOrder: (OpalBase.Transaction.Output.Unspent, OpalBase.Transaction.Output.Unspent) -> Bool) -> [OpalBase.Transaction.Output.Unspent] {
-        utxoStore.sortUTXOs(by: areInIncreasingOrder)
     }
     
     func sortSpendableUTXOs(by areInIncreasingOrder: ((OpalBase.Transaction.Output.Unspent, OpalBase.Transaction.Output.Unspent) -> Bool)) async -> [OpalBase.Transaction.Output.Unspent] {
@@ -100,7 +92,7 @@ extension _OpalBase.Address.Book {
     func applyMonitoringUTXOs(for address: OpalBase.Address,
                               with utxos: [OpalBase.Transaction.Output.Unspent],
                               timestamp: Date,
-                              mutationPermit: OpalBase.Network.ChainRefreshMutationPermit?) async throws -> UTXOChangeSet {
+                              mutationPermit: OpalBase.Network.ChainRefreshMutationPermit?) async throws -> OpalBase.Account.UTXOChangeSet {
         let (changeSet, usage) = try commitChainRefresh(using: mutationPermit) {
             let changeSet = try replaceUTXOs(for: address, with: utxos, timestamp: timestamp)
             let entry = changeSet.updated.isEmpty ? nil : try inventory.mark(address: address, isUsed: true)

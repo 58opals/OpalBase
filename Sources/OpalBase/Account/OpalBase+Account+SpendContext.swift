@@ -8,8 +8,6 @@ extension _OpalBase.Account {
         let changeEntry: OpalBase.Address.Book.Entry
         let signingKeys: [OpalBase.Transaction.Output.Unspent: OpalBase.Key.SigningKey]
         let changeOutput: OpalBase.Transaction.Output
-        let totalSelectedAmount: OpalBase.Satoshi
-        let targetAmount: OpalBase.Satoshi
     }
     
     func reserveSpendContext(
@@ -59,9 +57,7 @@ extension _OpalBase.Account {
         return SpendContext(reservationHandle: reservationHandle,
                             changeEntry: reservedChangeEntry,
                             signingKeys: signingKeys,
-                            changeOutput: changeOutput,
-                            totalSelectedAmount: totalSelectedAmount,
-                            targetAmount: targetAmount)
+                            changeOutput: changeOutput)
     }
 
     func makeTokenAwareAddress(for changeEntry: OpalBase.Address.Book.Entry) throws -> OpalBase.Address {

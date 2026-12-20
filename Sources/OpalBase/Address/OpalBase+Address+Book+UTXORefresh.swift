@@ -3,20 +3,9 @@
 import Foundation
 
 extension _OpalBase.Address.Book {
-    struct UTXORefresh {
-        let utxosByAddress: [OpalBase.Address: [OpalBase.Transaction.Output.Unspent]]
-        let changeSets: [UTXOChangeSet]
-        let totalBalance: OpalBase.Satoshi
-    }
-}
-
-extension _OpalBase.Address.Book.UTXORefresh: Sendable {}
-extension _OpalBase.Address.Book.UTXORefresh: Equatable {}
-
-extension _OpalBase.Address.Book {
     func refreshUTXOSet(using service: OpalBase.Network.AddressReader,
                                usage: OpalBase.Key.DerivationPath.Usage? = nil,
-                               mutationPermit: OpalBase.Network.ChainRefreshMutationPermit? = nil) async throws -> UTXORefresh {
+                               mutationPermit: OpalBase.Network.ChainRefreshMutationPermit? = nil) async throws -> OpalBase.Account.UTXORefresh {
         var refreshedUTXOs: [OpalBase.Address: [OpalBase.Transaction.Output.Unspent]] = .init()
         var plannedRefreshes: [(address: OpalBase.Address, utxos: [OpalBase.Transaction.Output.Unspent])] = .init()
         var seenRefreshOutpoints: Set<UTXORepository.Outpoint> = .init()
@@ -66,13 +55,13 @@ extension _OpalBase.Address.Book {
         }
         for usage in usedUsages { try await generateEntriesIfNeeded(for: usage) }
 
-        return UTXORefresh(utxosByAddress: refreshedUTXOs,
-                           changeSets: changeSets,
-                           totalBalance: totalBalance)
+        return .init(utxosByAddress: refreshedUTXOs,
+                     changeSets: changeSets,
+                     totalBalance: totalBalance)
     }
 
     func refreshUTXOSet(using service: any OpalBase.Network.AddressReadable,
-                        usage: OpalBase.Key.DerivationPath.Usage? = nil) async throws -> UTXORefresh {
+                        usage: OpalBase.Key.DerivationPath.Usage? = nil) async throws -> OpalBase.Account.UTXORefresh {
         try await refreshUTXOSet(using: .init(service), usage: usage)
     }
 }

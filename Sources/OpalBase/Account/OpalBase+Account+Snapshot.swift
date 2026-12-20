@@ -28,28 +28,6 @@ extension _OpalBase.Account {
                     self.balance = balance
                     self.lastUpdated = lastUpdated
                 }
-
-                init(_ entry: OpalBase.Address.Book.Snapshot.Entry) {
-                    self.init(
-                        usage: entry.usage,
-                        index: entry.index,
-                        isUsed: entry.isUsed,
-                        isReserved: entry.isReserved,
-                        balance: entry.balance,
-                        lastUpdated: entry.lastUpdated
-                    )
-                }
-
-                var addressBookEntry: OpalBase.Address.Book.Snapshot.Entry {
-                    .init(
-                        usage: usage,
-                        index: index,
-                        isUsed: isUsed,
-                        isReserved: isReserved,
-                        balance: balance,
-                        lastUpdated: lastUpdated
-                    )
-                }
             }
 
             public struct UTXO: Codable, Equatable, Hashable, Sendable {
@@ -81,36 +59,6 @@ extension _OpalBase.Account {
                     self.transactionHash = transactionHash
                     self.outputIndex = outputIndex
                 }
-
-                init(_ utxo: OpalBase.Address.Book.Snapshot.UTXO) {
-                    self.init(
-                        value: utxo.value,
-                        lockingScript: utxo.lockingScript,
-                        tokenCategory: utxo.tokenCategory,
-                        tokenAmount: utxo.tokenAmount,
-                        nftCapability: utxo.nftCapability,
-                        nftCommitment: utxo.nftCommitment,
-                        transactionHash: utxo.transactionHash,
-                        outputIndex: utxo.outputIndex
-                    )
-                }
-
-                public func makeTokenData() throws -> OpalBase.CashTokens.TokenData? {
-                    try addressBookUTXO.makeTokenData()
-                }
-
-                var addressBookUTXO: OpalBase.Address.Book.Snapshot.UTXO {
-                    .init(
-                        value: value,
-                        lockingScript: lockingScript,
-                        tokenCategory: tokenCategory,
-                        tokenAmount: tokenAmount,
-                        nftCapability: nftCapability,
-                        nftCommitment: nftCommitment,
-                        transactionHash: transactionHash,
-                        outputIndex: outputIndex
-                    )
-                }
             }
 
             public struct Transaction: Codable, Equatable, Hashable, Sendable {
@@ -130,24 +78,6 @@ extension _OpalBase.Account {
                         self.position = position
                         self.branch = branch
                         self.blockHash = blockHash
-                    }
-
-                    init(_ proof: OpalBase.Address.Book.Snapshot.Transaction.MerkleProof) {
-                        self.init(
-                            blockHeight: proof.blockHeight,
-                            position: proof.position,
-                            branch: proof.branch,
-                            blockHash: proof.blockHash
-                        )
-                    }
-
-                    var addressBookMerkleProof: OpalBase.Address.Book.Snapshot.Transaction.MerkleProof {
-                        .init(
-                            blockHeight: blockHeight,
-                            position: position,
-                            branch: branch,
-                            blockHash: blockHash
-                        )
                     }
                 }
 
@@ -206,50 +136,6 @@ extension _OpalBase.Account {
                     self.nonFungibleTokenRemovals = nonFungibleTokenRemovals
                     self.bchLockedInTokenOutputDelta = bchLockedInTokenOutputDelta
                 }
-
-                init(_ transaction: OpalBase.Address.Book.Snapshot.Transaction) {
-                    self.init(
-                        transactionHash: transaction.transactionHash,
-                        height: transaction.height,
-                        fee: transaction.fee,
-                        scriptHashes: transaction.scriptHashes,
-                        firstSeenAt: transaction.firstSeenAt,
-                        lastUpdatedAt: transaction.lastUpdatedAt,
-                        status: transaction.status,
-                        confirmationHeight: transaction.confirmationHeight,
-                        confirmedAt: transaction.confirmedAt,
-                        verificationStatus: transaction.verificationStatus,
-                        merkleProof: transaction.merkleProof.map(MerkleProof.init),
-                        lastVerifiedHeight: transaction.lastVerifiedHeight,
-                        lastCheckedAt: transaction.lastCheckedAt,
-                        fungibleTokenDeltasByCategory: transaction.fungibleTokenDeltasByCategory,
-                        nonFungibleTokenAdditions: transaction.nonFungibleTokenAdditions,
-                        nonFungibleTokenRemovals: transaction.nonFungibleTokenRemovals,
-                        bchLockedInTokenOutputDelta: transaction.bchLockedInTokenOutputDelta
-                    )
-                }
-
-                var addressBookTransaction: OpalBase.Address.Book.Snapshot.Transaction {
-                    .init(
-                        transactionHash: transactionHash,
-                        height: height,
-                        fee: fee,
-                        scriptHashes: scriptHashes,
-                        firstSeenAt: firstSeenAt,
-                        lastUpdatedAt: lastUpdatedAt,
-                        status: status,
-                        confirmationHeight: confirmationHeight,
-                        confirmedAt: confirmedAt,
-                        verificationStatus: verificationStatus,
-                        merkleProof: merkleProof?.addressBookMerkleProof,
-                        lastVerifiedHeight: lastVerifiedHeight,
-                        lastCheckedAt: lastCheckedAt,
-                        fungibleTokenDeltasByCategory: fungibleTokenDeltasByCategory,
-                        nonFungibleTokenAdditions: nonFungibleTokenAdditions,
-                        nonFungibleTokenRemovals: nonFungibleTokenRemovals,
-                        bchLockedInTokenOutputDelta: bchLockedInTokenOutputDelta
-                    )
-                }
             }
 
             public let receivingEntries: [Entry]
@@ -268,24 +154,6 @@ extension _OpalBase.Account {
                 self.utxos = utxos
                 self.transactions = transactions
             }
-
-            init(_ snapshot: OpalBase.Address.Book.Snapshot) {
-                self.init(
-                    receivingEntries: snapshot.receivingEntries.map(Entry.init),
-                    changeEntries: snapshot.changeEntries.map(Entry.init),
-                    utxos: snapshot.utxos.map(UTXO.init),
-                    transactions: snapshot.transactions.map(Transaction.init)
-                )
-            }
-
-            var addressBookSnapshot: OpalBase.Address.Book.Snapshot {
-                .init(
-                    receivingEntries: receivingEntries.map(\.addressBookEntry),
-                    changeEntries: changeEntries.map(\.addressBookEntry),
-                    utxos: utxos.map(\.addressBookUTXO),
-                    transactions: transactions.map(\.addressBookTransaction)
-                )
-            }
         }
 
         public let purpose: OpalBase.Key.DerivationPath.Purpose
@@ -302,18 +170,6 @@ extension _OpalBase.Account {
             self.accountUnhardenedIndex = accountUnhardenedIndex
             self.addressBook = addressBook
         }
-
-        init(purpose: OpalBase.Key.DerivationPath.Purpose,
-             coinType: OpalBase.Key.DerivationPath.CoinType,
-             accountUnhardenedIndex: UInt32,
-             addressBook: OpalBase.Address.Book.Snapshot) {
-            self.init(
-                purpose: purpose,
-                coinType: coinType,
-                accountUnhardenedIndex: accountUnhardenedIndex,
-                addressBook: .init(addressBook)
-            )
-        }
     }
 }
 
@@ -325,7 +181,7 @@ extension _OpalBase.Account {
         return Snapshot(purpose: purpose,
                         coinType: coinType,
                         accountUnhardenedIndex: self.account.unhardenedIndex,
-                        addressBook: .init(bookSnap))
+                        addressBook: bookSnap)
     }
     
     public func refresh(with snapshot: Snapshot) async throws {
@@ -339,8 +195,86 @@ extension _OpalBase.Account {
             throw Error.snapshotDoesNotMatchAccount
         }
         try await addressBook.refresh(
-            with: snapshot.addressBook.addressBookSnapshot,
+            with: snapshot.addressBook,
             snapshotRefreshOwner: snapshotRefreshOwner
         )
+    }
+}
+
+extension _OpalBase.Account.Snapshot.AddressBook.UTXO {
+    init(value: UInt64,
+         lockingScript: String,
+         tokenData: OpalBase.CashTokens.TokenData?,
+         transactionHash: String,
+         outputIndex: UInt32) {
+        let nftCommitment = tokenData?.nft?.commitment.hexadecimalString
+        self.init(value: value,
+                  lockingScript: lockingScript,
+                  tokenCategory: tokenData?.category.hexForDisplay,
+                  tokenAmount: tokenData?.amount,
+                  nftCapability: tokenData?.nft?.capability,
+                  nftCommitment: nftCommitment,
+                  transactionHash: transactionHash,
+                  outputIndex: outputIndex)
+    }
+
+    public func makeTokenData() throws -> OpalBase.CashTokens.TokenData? {
+        guard let tokenCategory else {
+            guard tokenAmount == nil, nftCapability == nil, nftCommitment == nil else {
+                throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(reason: SnapshotTokenDataError.missingTokenCategory)
+            }
+            return nil
+        }
+
+        let category: OpalBase.CashTokens.CategoryID
+        do {
+            category = try OpalBase.CashTokens.CategoryID(hexFromRPC: tokenCategory)
+        } catch {
+            throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(reason: error)
+        }
+
+        if let tokenAmount,
+           tokenAmount == 0 || tokenAmount > OpalBase.CashTokens.TokenData.maximumFungibleAmount {
+            throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(
+                reason: OpalBase.CashTokens.Error.invalidTokenPrefixFungibleAmount
+            )
+        }
+
+        let nonFungibleToken: OpalBase.CashTokens.NFT?
+        if nftCapability == nil && nftCommitment == nil {
+            nonFungibleToken = nil
+        } else {
+            guard let nftCapability, let nftCommitment else {
+                throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(
+                    reason: SnapshotTokenDataError.missingNonFungibleTokenComponents
+                )
+            }
+            do {
+                guard !nftCommitment.hasPrefix("0x"),
+                      !nftCommitment.hasPrefix("0X")
+                else {
+                    throw OpalBase.CashTokens.Error.invalidHexadecimalString
+                }
+                guard let commitmentData = try? Data(hexadecimalString: nftCommitment) else {
+                    throw OpalBase.CashTokens.Error.invalidHexadecimalString
+                }
+                nonFungibleToken = try OpalBase.CashTokens.NFT(capability: nftCapability, commitment: commitmentData)
+            } catch {
+                throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(reason: error)
+            }
+        }
+
+        guard tokenAmount != nil || nonFungibleToken != nil else {
+            throw OpalBase.Address.Book.Error.invalidSnapshotTokenData(
+                reason: OpalBase.CashTokens.Error.invalidTokenPrefix
+            )
+        }
+
+        return OpalBase.CashTokens.TokenData(category: category, amount: tokenAmount, nft: nonFungibleToken)
+    }
+
+    private enum SnapshotTokenDataError: Swift.Error {
+        case missingTokenCategory
+        case missingNonFungibleTokenComponents
     }
 }

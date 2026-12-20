@@ -20,8 +20,7 @@ extension _OpalBase.Account {
                       with utxos: [OpalBase.Transaction.Output.Unspent],
                       timestamp: Date = .now,
                       mutationPermit: OpalBase.Network.ChainRefreshMutationPermit? = nil) async throws -> UTXOChangeSet {
-        let changeSet = try await addressBook.applyMonitoringUTXOs(for: address, with: utxos, timestamp: timestamp, mutationPermit: mutationPermit)
-        return UTXOChangeSet(changeSet)
+        try await addressBook.applyMonitoringUTXOs(for: address, with: utxos, timestamp: timestamp, mutationPermit: mutationPermit)
     }
 
     func refreshMonitoringAddressChainState(
@@ -51,7 +50,7 @@ extension _OpalBase.Account {
                                                                             mutationPermit: mutationPermit)
             try Task.checkCancellation()
             guard mutationPermit.isCurrent else { throw CancellationError() }
-            await didRefreshUTXOs(UTXOChangeSet(changeSet))
+            await didRefreshUTXOs(changeSet)
         }
     }
 
@@ -72,7 +71,7 @@ extension _OpalBase.Account {
                                                                                mutationPermit: mutationPermit)
             try Task.checkCancellation()
             guard mutationPermit.isCurrent else { throw CancellationError() }
-            await didRefresh(UTXORefresh(utxos), history)
+            await didRefresh(utxos, history)
         }
     }
 

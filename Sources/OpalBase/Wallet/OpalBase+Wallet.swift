@@ -181,17 +181,6 @@ extension _OpalBase.Wallet {
 
 extension _OpalBase.Wallet {
     public var numberOfAccounts: Int { accounts.count }
-    
-    func updateAccounts(_ accounts: [OpalBase.Account]) async {
-        let mutationOwner = await acquireAccountMutation()
-        defer { releaseAccountMutation(ownedBy: mutationOwner) }
-        var updatedAccounts: [UInt32: OpalBase.Account] = .init(minimumCapacity: accounts.count)
-        for account in accounts {
-            let index = await account.unhardenedIndex
-            updatedAccounts[index] = account
-        }
-        self.accounts = updatedAccounts
-    }
 }
 
 extension _OpalBase.Wallet {

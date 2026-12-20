@@ -120,40 +120,6 @@ extension _OpalBase.Address.Book {
                                                  removed: .init())
         }
         
-        mutating func updateVerification(for transactionHash: OpalBase.Transaction.Hash,
-                                         status: OpalBase.Transaction.History.Status.Verification,
-                                         proof: OpalBase.Transaction.MerkleProof?,
-                                         verifiedHeight: UInt32?,
-                                         timestamp: Date) -> OpalBase.Transaction.History.Record? {
-            guard var record = records[transactionHash] else { return nil }
-            let original = record
-            record.updateVerification(status: status,
-                                      proof: proof,
-                                      verifiedHeight: verifiedHeight,
-                                      checkedAt: timestamp)
-            record.chainMetadata.lastUpdatedAt = timestamp
-            guard record != original else { return nil }
-            records[transactionHash] = record
-            return record
-        }
-        
-        mutating func invalidateConfirmations(startingAt height: UInt32,
-                                              timestamp: Date) -> [OpalBase.Transaction.History.Record] {
-            guard !records.isEmpty else { return .init() }
-            let threshold = UInt64(height)
-            var updated: [OpalBase.Transaction.History.Record] = .init()
-            for (transactionHash, record) in records {
-                guard let confirmationHeight = record.confirmationMetadata.height,
-                      confirmationHeight >= threshold else { continue }
-                var mutableRecord = record
-                mutableRecord.markAsPendingAfterReorganization(timestamp: timestamp)
-                mutableRecord.chainMetadata.lastUpdatedAt = timestamp
-                records[transactionHash] = mutableRecord
-                updated.append(mutableRecord)
-            }
-            return updated
-        }
-        
         mutating func reset() {
             records.removeAll()
             transactionHashesByScriptHash.removeAll()
@@ -196,13 +162,5 @@ extension _OpalBase.Address.Book.TransactionLog: Sendable {}
 extension _OpalBase.Address.Book {
     func listTransactionRecords() -> [OpalBase.Transaction.History.Record] {
         transactionLog.listRecords()
-    }
-    
-    func resetTransactionLog() {
-        transactionLog.reset()
-    }
-    
-    func storeTransactionRecord(_ record: OpalBase.Transaction.History.Record) {
-        transactionLog.store(record)
     }
 }

@@ -12,7 +12,7 @@ extension _OpalBase.Account {
 
     public func makeChainStateSnapshot() async throws -> ChainStateSnapshot {
         let state = try await addressBook.makeChainStateSnapshot()
-        return ChainStateSnapshot(addressBook: .init(state.addressBook), history: state.history, balance: state.balance)
+        return ChainStateSnapshot(addressBook: state.addressBook, history: state.history, balance: state.balance)
     }
 }
 

@@ -9,23 +9,20 @@ import OpalBaseTestSupport
 struct AccountTokenMintValidator {
     @Test("uses minting authority input when minting non-fungible tokens")
     func usesAuthorityInputWhenMintingNonFungibleTokens() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xC1, count: 32))
         let mintingNonFungibleToken = try OpalBase.CashTokens.NFT(capability: .minting, commitment: Data([0x01]))
         let authorityTokenData = OpalBase.CashTokens.TokenData(category: category, amount: 25, nft: mintingNonFungibleToken)
-        let authorityOutput = try await addUnspentOutput(
+        let authorityOutput = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 20_000,
             tokenData: authorityTokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x10, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x10
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x11, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x11
         )
         
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
@@ -48,23 +45,20 @@ struct AccountTokenMintValidator {
     
     @Test("preserves fungible tokens on change when authority returns externally")
     func preservesFungibleTokensOnChangeWhenAuthorityReturnsExternally() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xC2, count: 32))
         let mintingNonFungibleToken = try OpalBase.CashTokens.NFT(capability: .minting, commitment: Data([0x04]))
         let authorityTokenData = OpalBase.CashTokens.TokenData(category: category, amount: 40, nft: mintingNonFungibleToken)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 25_000,
             tokenData: authorityTokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x12, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x12
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x13, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x13
         )
         
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
@@ -101,23 +95,20 @@ struct AccountTokenMintValidator {
 
     @Test("prepareTokenMint rejects dust recipient overrides before reservation")
     func prepareTokenMintRejectsDustRecipientOverridesBeforeReservation() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xC3, count: 32))
         let mintingNonFungibleToken = try OpalBase.CashTokens.NFT(capability: .minting, commitment: Data([0x06]))
         let authorityTokenData = OpalBase.CashTokens.TokenData(category: category, amount: nil, nft: mintingNonFungibleToken)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 25_000,
             tokenData: authorityTokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x14, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x14
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x15, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x15
         )
 
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
@@ -145,14 +136,12 @@ struct AccountTokenMintValidator {
 
     @Test("preferred minting input uses stored UTXO metadata")
     func preferredMintingInputUsesStoredUTXOMetadata() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xD1, count: 32))
-        let storedInput = try await addUnspentOutput(
+        let storedInput = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 25_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0xD2, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0xD2
         )
         let staleMintingToken = try OpalBase.CashTokens.NFT(capability: .minting, commitment: Data([0x01]))
         let stalePreferredInput = OpalBase.Transaction.Output.Unspent(
@@ -162,12 +151,10 @@ struct AccountTokenMintValidator {
             previousTransactionHash: storedInput.previousTransactionHash,
             previousTransactionOutputIndex: storedInput.previousTransactionOutputIndex
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0xD3, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0xD3
         )
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
         let mint = try OpalBase.Account.TokenMint(
@@ -189,7 +176,7 @@ struct AccountTokenMintValidator {
 
     @Test("prepareTokenMint refreshes wallet-owned token outputs when the selected change entry becomes stale")
     func prepareTokenMintRefreshesWalletOwnedTokenOutputsWhenSelectedChangeEntryBecomesStale() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let addressBook = await account.addressBook
         let staleChangeEntry = try await addressBook.selectNextEntry(for: .change)
         let reservedFundingOutput = try await AccountTestFixtures.addUnspentOutput(
@@ -200,12 +187,11 @@ struct AccountTokenMintValidator {
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xC4, count: 32))
         let mintingNonFungibleToken = try OpalBase.CashTokens.NFT(capability: .minting, commitment: Data([0x09]))
         let authorityTokenData = OpalBase.CashTokens.TokenData(category: category, amount: 40, nft: mintingNonFungibleToken)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 25_000,
             tokenData: authorityTokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x48, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x48
         )
         _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
@@ -249,29 +235,5 @@ struct AccountTokenMintValidator {
         for reservation in await addressBook.readActiveSpendReservations() {
             try await addressBook.releaseSpendReservation(reservation, outcome: .cancelled)
         }
-    }
-
-    private func makeAccount() async throws -> OpalBase.Account {
-        try await AccountTestFixtures.makeAccount()
-    }
-
-    private func addUnspentOutput(
-        to account: OpalBase.Account,
-        value: UInt64,
-        tokenData: OpalBase.CashTokens.TokenData?,
-        previousTransactionHash: OpalBase.Transaction.Hash,
-        previousTransactionOutputIndex: UInt32
-    ) async throws -> OpalBase.Transaction.Output.Unspent {
-        let addressBook = await account.addressBook
-        let receivingEntry = try await addressBook.selectNextEntry(for: OpalBase.Key.DerivationPath.Usage.receiving)
-        let unspentOutput = OpalBase.Transaction.Output.Unspent(
-            value: value,
-            lockingScript: receivingEntry.address.lockingScript.data,
-            tokenData: tokenData,
-            previousTransactionHash: previousTransactionHash,
-            previousTransactionOutputIndex: previousTransactionOutputIndex
-        )
-        await addressBook.addUTXOs([unspentOutput])
-        return unspentOutput
     }
 }

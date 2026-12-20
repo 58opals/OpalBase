@@ -4,33 +4,8 @@ import Foundation
 
 extension _OpalBase.Address.Book {
     package struct UTXORepository {
-        package struct Outpoint: Hashable, Sendable {
-            let transactionHash: OpalBase.Transaction.Hash
-            let outputIndex: UInt32
+        package typealias Outpoint = OpalBase.Transaction.Outpoint
 
-            package init(
-                transactionHash: OpalBase.Transaction.Hash,
-                outputIndex: UInt32
-            ) {
-                self.transactionHash = transactionHash
-                self.outputIndex = outputIndex
-            }
-            
-            package init(_ input: OpalBase.Transaction.Input) {
-                self.init(
-                    transactionHash: input.previousTransactionHash,
-                    outputIndex: input.previousTransactionOutputIndex
-                )
-            }
-            
-            package init(_ utxo: OpalBase.Transaction.Output.Unspent) {
-                self.init(
-                    transactionHash: utxo.previousTransactionHash,
-                    outputIndex: utxo.previousTransactionOutputIndex
-                )
-            }
-        }
-        
         var utxosByLockingScript: [Data: Set<OpalBase.Transaction.Output.Unspent>]
         var utxosByOutpoint: [Outpoint: OpalBase.Transaction.Output.Unspent]
         package var reservedUTXOs: Set<OpalBase.Transaction.Output.Unspent>
@@ -142,10 +117,6 @@ extension _OpalBase.Address.Book {
             reservedUTXOs.removeAll()
         }
         
-        func findUTXO(matching input: OpalBase.Transaction.Input) -> OpalBase.Transaction.Output.Unspent? {
-            utxosByOutpoint[Outpoint(input)]
-        }
-
         func containsExact(_ utxos: Set<OpalBase.Transaction.Output.Unspent>) -> Bool {
             utxos.allSatisfy(containsExact)
         }

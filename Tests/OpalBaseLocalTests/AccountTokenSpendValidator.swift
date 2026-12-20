@@ -35,7 +35,7 @@ struct AccountTokenSpendValidator {
 
     @Test("token input selection ignores fungible tokens from other categories")
     func tokenInputSelectionIgnoresFungibleTokensFromOtherCategories() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let requestedCategory = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA1, count: 32))
         let otherCategory = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xB2, count: 32))
         let wrongCategoryOutput = makeTokenUnspentOutput(
@@ -64,7 +64,7 @@ struct AccountTokenSpendValidator {
 
     @Test("token input selection prefers pure fungible outputs before unrelated NFTs")
     func tokenInputSelectionPrefersPureFungibleOutputsBeforeUnrelatedNFTs() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA2, count: 32))
         let unrelatedNonFungibleToken = try OpalBase.CashTokens.NFT(capability: .none, commitment: Data([0x01]))
         let nonFungibleOutput = makeTokenUnspentOutput(
@@ -94,7 +94,7 @@ struct AccountTokenSpendValidator {
 
     @Test("token inventory ignores fungible tokens from other categories")
     func tokenInventoryIgnoresFungibleTokensFromOtherCategories() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let requestedCategory = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA1, count: 32))
         let otherCategory = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xB2, count: 32))
         let requestedCategoryOutput = makeTokenUnspentOutput(
@@ -119,7 +119,7 @@ struct AccountTokenSpendValidator {
 
     @Test("prepareTokenSpend builds a multi-category plan with token change")
     func prepareTokenSpendBuildsMultiCategoryPlanWithTokenChange() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let categoryAlpha = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA1, count: 32))
         let categoryBeta = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xB2, count: 32))
         let nonFungibleToken = try OpalBase.CashTokens.NFT(capability: .none, commitment: Data([0x01]))
@@ -127,33 +127,28 @@ struct AccountTokenSpendValidator {
         let nonFungibleTokenDataAlpha = OpalBase.CashTokens.TokenData(category: categoryAlpha, amount: nil, nft: nonFungibleToken)
         let fungibleTokenDataBeta = OpalBase.CashTokens.TokenData(category: categoryBeta, amount: 50, nft: nil)
         
-        let fungibleOutputAlpha = try await addUnspentOutput(
+        let fungibleOutputAlpha = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: fungibleTokenDataAlpha,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x10, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x10
         )
-        let nonFungibleOutputAlpha = try await addUnspentOutput(
+        let nonFungibleOutputAlpha = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: nonFungibleTokenDataAlpha,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x11, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x11
         )
-        let fungibleOutputBeta = try await addUnspentOutput(
+        let fungibleOutputBeta = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: fungibleTokenDataBeta,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x12, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x12
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x13, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x13
         )
         
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
@@ -234,22 +229,19 @@ struct AccountTokenSpendValidator {
 
     @Test("prepareTokenSpend rejects invalid token recipient data before reservation")
     func prepareTokenSpendRejectsInvalidTokenRecipientDataBeforeReservation() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA3, count: 32))
         let tokenData = OpalBase.CashTokens.TokenData(category: category, amount: 20, nft: nil)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: tokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x14, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x14
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x15, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x15
         )
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
         let transfer = OpalBase.Account.TokenTransfer(recipients: [
@@ -278,22 +270,19 @@ struct AccountTokenSpendValidator {
 
     @Test("prepareTokenSpend rejects dust token recipients before reservation")
     func prepareTokenSpendRejectsDustTokenRecipientsBeforeReservation() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xA4, count: 32))
         let tokenData = OpalBase.CashTokens.TokenData(category: category, amount: 20, nft: nil)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: tokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x16, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x16
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x17, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x17
         )
         let recipientAddress = try OpalBase.Address("bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w")
         let transfer = OpalBase.Account.TokenTransfer(recipients: [
@@ -317,30 +306,25 @@ struct AccountTokenSpendValidator {
 
     @Test("prepareTokenSpend refreshes wallet token change when the selected change entry becomes stale")
     func prepareTokenSpendRefreshesWalletTokenChangeWhenSelectedChangeEntryBecomesStale() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let addressBook = await account.addressBook
         let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 0xC3, count: 32))
         let tokenData = OpalBase.CashTokens.TokenData(category: category, amount: 100, nft: nil)
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 15_000,
             tokenData: tokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x21, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x21
         )
-        let reservedFundingOutput = try await addUnspentOutput(
+        let reservedFundingOutput = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 30_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x22, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x22
         )
-        _ = try await addUnspentOutput(
+        _ = try await AccountTestFixtures.addUnspentOutput(
             to: account,
             value: 120_000,
-            tokenData: nil,
-            previousTransactionHash: OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 0x23, count: 32)),
-            previousTransactionOutputIndex: 0
+            hashByte: 0x23
         )
         let staleChangeEntry = try await addressBook.selectNextEntry(for: .change)
 
@@ -377,10 +361,6 @@ struct AccountTokenSpendValidator {
         }
     }
 
-    private func makeAccount() async throws -> OpalBase.Account {
-        try await AccountTestFixtures.makeAccount()
-    }
-
     private func makeTokenUnspentOutput(
         category: OpalBase.CashTokens.CategoryID,
         amount: UInt64,
@@ -399,25 +379,5 @@ struct AccountTokenSpendValidator {
     private func makeSlicedData(from data: Data) -> Data {
         let paddedData = Data([0x00]) + data
         return paddedData[paddedData.index(after: paddedData.startIndex)...]
-    }
-
-    private func addUnspentOutput(
-        to account: OpalBase.Account,
-        value: UInt64,
-        tokenData: OpalBase.CashTokens.TokenData?,
-        previousTransactionHash: OpalBase.Transaction.Hash,
-        previousTransactionOutputIndex: UInt32
-    ) async throws -> OpalBase.Transaction.Output.Unspent {
-        let addressBook = await account.addressBook
-        let receivingEntry = try await addressBook.selectNextEntry(for: OpalBase.Key.DerivationPath.Usage.receiving)
-        let unspentOutput = OpalBase.Transaction.Output.Unspent(
-            value: value,
-            lockingScript: receivingEntry.address.lockingScript.data,
-            tokenData: tokenData,
-            previousTransactionHash: previousTransactionHash,
-            previousTransactionOutputIndex: previousTransactionOutputIndex
-        )
-        await addressBook.addUTXOs([unspentOutput])
-        return unspentOutput
     }
 }

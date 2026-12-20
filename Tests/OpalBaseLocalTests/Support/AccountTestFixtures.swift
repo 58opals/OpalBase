@@ -13,10 +13,7 @@ enum AccountTestFixtures {
     static let standardAddressString = "bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a"
     static let tokenAwareAddressString = "bitcoincash:zpm2qsznhks23z7629mms6s4cwef74vcwvrqekrq9w"
 
-    static func makeMnemonic(
-        words: [String] = mnemonicWords,
-        passphrase _: String = ""
-    ) throws -> OpalCrypto.Key.Mnemonic {
+    static func makeMnemonic(words: [String] = mnemonicWords) throws -> OpalCrypto.Key.Mnemonic {
         try OpalCrypto.Key.Mnemonic(words: words.map(OpalCrypto.Key.Mnemonic.Word.init))
     }
 
@@ -26,7 +23,7 @@ enum AccountTestFixtures {
         passphrase: String = ""
     ) async throws -> OpalBase.Wallet {
         let wallet = try OpalBase.Wallet(
-            mnemonic: makeMnemonic(words: mnemonicWords, passphrase: passphrase),
+            mnemonic: makeMnemonic(words: mnemonicWords),
             passphrase: passphrase
         )
         for index in accountIndices {

@@ -6,24 +6,20 @@ extension _OpalBase.Address.Book {
     package struct Inventory {
         private var bucket: UsageBucket
         private var addressIndex: [OpalBase.Address: (usage: OpalBase.Key.DerivationPath.Usage, index: Int)]
-        private var cacheValidityDurationValue: TimeInterval
+        let cacheValidityDuration: TimeInterval
         
         init(cacheValidityDuration: TimeInterval) {
             self.bucket = .init()
             self.addressIndex = .init()
-            self.cacheValidityDurationValue = cacheValidityDuration
+            self.cacheValidityDuration = cacheValidityDuration
         }
         
         var allEntries: [Entry] {
             bucket.allEntries
         }
         
-        var cacheValidityDuration: TimeInterval {
-            cacheValidityDurationValue
-        }
-        
         func isCacheValid(_ cache: Entry.Cache, currentDate: Date) -> Bool {
-            cache.isValid(currentDate: currentDate, validityDuration: cacheValidityDurationValue)
+            cache.isValid(currentDate: currentDate, validityDuration: cacheValidityDuration)
         }
         
         package func listEntries(for usage: OpalBase.Key.DerivationPath.Usage) -> [Entry] {
@@ -34,16 +30,8 @@ extension _OpalBase.Address.Book {
             bucket.countEntries(for: usage)
         }
         
-        func listUsedEntries(for usage: OpalBase.Key.DerivationPath.Usage) -> Set<Entry> {
-            Set(listEntries(for: usage).filter { $0.isUsed })
-        }
-        
         func countUnusedEntries(for usage: OpalBase.Key.DerivationPath.Usage) -> Int {
             bucket.countUnusedEntries(for: usage)
-        }
-        
-        func calculateNextIndex(for usage: OpalBase.Key.DerivationPath.Usage) -> UInt32 {
-            UInt32(bucket.countEntries(for: usage))
         }
         
         func contains(address: OpalBase.Address) -> Bool {
@@ -65,10 +53,6 @@ extension _OpalBase.Address.Book {
                                   usage: OpalBase.Key.DerivationPath.Usage,
                                   _ update: (inout Entry) -> Void) {
             _ = updateEntryAndIndex(at: index, usage: usage, update)
-        }
-        
-        mutating func updateCacheValidityDuration(to newDuration: TimeInterval) {
-            cacheValidityDurationValue = newDuration
         }
         
         mutating func updateCache(for address: OpalBase.Address,

@@ -72,7 +72,7 @@ public extension OpalBase {
             for index in unsignedTransaction.inputs.indices {
                 let unsignedInput = unsignedTransaction.inputs[index]
                 let signedInput = signedTransaction.inputs[index]
-                guard InputOutpoint(signedInput) == InputOutpoint(unsignedInput),
+                guard OpalBase.Transaction.Outpoint(signedInput) == OpalBase.Transaction.Outpoint(unsignedInput),
                       signedInput.sequence == unsignedInput.sequence else {
                     throw Error.signedTransactionDoesNotMatchEnvelope
                 }
@@ -86,23 +86,13 @@ public extension OpalBase {
         }
 
         private static func hasUniqueInputOutpoints(_ inputs: [OpalBase.Transaction.Input]) -> Bool {
-            var seenOutpoints = Set<InputOutpoint>()
+            var seenOutpoints = Set<OpalBase.Transaction.Outpoint>()
             for input in inputs {
-                guard seenOutpoints.insert(InputOutpoint(input)).inserted else {
+                guard seenOutpoints.insert(OpalBase.Transaction.Outpoint(input)).inserted else {
                     return false
                 }
             }
             return true
-        }
-
-        private struct InputOutpoint: Hashable {
-            let hash: OpalBase.Transaction.Hash
-            let outputIndex: UInt32
-
-            init(_ input: OpalBase.Transaction.Input) {
-                self.hash = input.previousTransactionHash
-                self.outputIndex = input.previousTransactionOutputIndex
-            }
         }
     }
 }

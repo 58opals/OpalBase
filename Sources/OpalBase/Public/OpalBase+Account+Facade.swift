@@ -77,22 +77,6 @@ extension _OpalBase.Account {
                 self.commitment = Data(commitment)
                 self.capability = capability
             }
-
-            init(_ group: OpalBase.Address.Book.TokenInventory.NonFungibleTokenGroup) {
-                self.init(
-                    category: group.category,
-                    commitment: group.commitment,
-                    capability: group.capability
-                )
-            }
-
-            var addressBookGroup: OpalBase.Address.Book.TokenInventory.NonFungibleTokenGroup {
-                .init(
-                    category: category,
-                    commitment: commitment,
-                    capability: capability
-                )
-            }
         }
 
         public let fungibleAmountsByCategory: [OpalBase.CashTokens.CategoryID: UInt64]
@@ -104,28 +88,6 @@ extension _OpalBase.Account {
         ) {
             self.fungibleAmountsByCategory = fungibleAmountsByCategory
             self.nonFungibleTokensByGroup = nonFungibleTokensByGroup
-        }
-
-        init(_ inventory: OpalBase.Address.Book.TokenInventory) {
-            self.init(
-                fungibleAmountsByCategory: inventory.fungibleAmountsByCategory,
-                nonFungibleTokensByGroup: Dictionary(
-                    uniqueKeysWithValues: inventory.nonFungibleTokensByGroup.map {
-                        (NonFungibleTokenGroup($0.key), $0.value)
-                    }
-                )
-            )
-        }
-
-        var addressBookInventory: OpalBase.Address.Book.TokenInventory {
-            .init(
-                fungibleAmountsByCategory: fungibleAmountsByCategory,
-                nonFungibleTokensByGroup: Dictionary(
-                    uniqueKeysWithValues: nonFungibleTokensByGroup.map {
-                        ($0.key.addressBookGroup, $0.value)
-                    }
-                )
-            )
         }
     }
 
@@ -143,14 +105,6 @@ extension _OpalBase.Account {
             self.bchTotal = bchTotal
             self.bchSpendable = bchSpendable
             self.tokenInventory = tokenInventory
-        }
-
-        init(_ balances: OpalBase.Address.Book.UnspentOutputBalances) {
-            self.init(
-                bchTotal: balances.bchTotal,
-                bchSpendable: balances.bchSpendable,
-                tokenInventory: .init(balances.tokenInventory)
-            )
         }
     }
 
@@ -184,19 +138,6 @@ extension _OpalBase.Account {
             self.balance = balance
             self.timestamp = timestamp
         }
-
-        init(_ changeSet: OpalBase.Address.Book.UTXOChangeSet) {
-            self.init(
-                address: changeSet.address,
-                previous: changeSet.previous,
-                updated: changeSet.updated,
-                inserted: changeSet.inserted,
-                removed: changeSet.removed,
-                retained: changeSet.retained,
-                balance: changeSet.balance,
-                timestamp: changeSet.timestamp
-            )
-        }
     }
 
     /// Result of refreshing wallet-owned UTXOs.
@@ -213,14 +154,6 @@ extension _OpalBase.Account {
             self.utxosByAddress = utxosByAddress
             self.changeSets = changeSets
             self.totalBalance = totalBalance
-        }
-
-        init(_ refresh: OpalBase.Address.Book.UTXORefresh) {
-            self.init(
-                utxosByAddress: refresh.utxosByAddress,
-                changeSets: refresh.changeSets.map(UTXOChangeSet.init),
-                totalBalance: refresh.totalBalance
-            )
         }
     }
 }

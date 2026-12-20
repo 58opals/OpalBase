@@ -130,7 +130,7 @@ extension OpalBase {
         ) async throws {
             let accountPath = try OpalBase.Key.DerivationPath.Account(rawIndexInteger: snapshot.accountUnhardenedIndex)
             let addressBook = try await OpalBase.Address.Book(
-                from: snapshot.addressBook.addressBookSnapshot,
+                from: snapshot.addressBook,
                 rootExtendedPrivateKey: rootExtendedPrivateKey,
                 purpose: purpose,
                 coinType: coinType,
@@ -174,7 +174,7 @@ extension OpalBase {
             }
 
             let addressBook = try await OpalBase.Address.Book(
-                from: snapshot.addressBook.addressBookSnapshot,
+                from: snapshot.addressBook,
                 accountExtendedPublicKey: accountExtendedPublicKey,
                 purpose: purpose,
                 coinType: coinType,

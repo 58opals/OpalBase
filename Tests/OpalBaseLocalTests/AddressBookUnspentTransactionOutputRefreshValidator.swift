@@ -7,66 +7,35 @@ import OpalBaseTestSupport
 
 @Suite("OpalBase.Address.Book UTXO Refresh", .tags(.unit, .address, .cashTokens))
 struct AddressBookUnspentTransactionOutputRefreshValidator {
-    @Test("refresh stores token data from unspent outputs (explicit usage)")
-    func refreshStoresTokenDataFromUnspentOutputs() async throws {
+    @Test("refresh stores token data for the requested derivation usages", arguments: [false, true])
+    func refreshStoresTokenDataFromUnspentOutputs(includeChange: Bool) async throws {
         let book = try await AddressBookCashTokensTestData.makeAddressBook()
-        let entry = try await book.selectNextEntry(for: .receiving)
-
+        let receiving = try await book.selectNextEntry(for: .receiving)
+        let change = try await book.selectNextEntry(for: .change)
         let tokenData = try AddressBookCashTokensTestData.makeTokenData()
-        let utxo = OpalBase.Transaction.Output.Unspent(
-            value: 12_345,
-            lockingScript: entry.address.lockingScript.data,
-            tokenData: tokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(
-                naturalOrder: Data(repeating: 0x11, count: 32)
-            ),
-            previousTransactionOutputIndex: 1
-        )
+        let unspentByAddress = Dictionary(uniqueKeysWithValues: [receiving, change].enumerated().map { index, entry in
+            let utxo = OpalBase.Transaction.Output.Unspent(
+                value: 12_345,
+                lockingScript: entry.address.lockingScript.data,
+                tokenData: tokenData,
+                previousTransactionHash: AccountTestFixtures.makeHash(byte: 0x11),
+                previousTransactionOutputIndex: UInt32(index)
+            )
+            return (entry.address.string, [utxo])
+        })
+        let reader = AddressReaderClient(unspentByAddress: unspentByAddress)
 
-        let reader = AddressReaderClient(unspentByAddress: [entry.address.string: [utxo]])
+        let refresh = try await book.refreshUTXOSet(using: reader, usage: includeChange ? nil : .receiving)
 
-        let refresh = try await book.refreshUTXOSet(using: reader, usage: .receiving)
-
-        let refreshedOutputs = try #require(refresh.utxosByAddress[entry.address])
-        #expect(refreshedOutputs.count == 1)
-        let refreshedOutput = try #require(refreshedOutputs.first)
-        #expect(refreshedOutput.tokenData == tokenData)
-
-        let storedOutputs = await book.listUTXOs(for: entry.address)
-        #expect(storedOutputs.count == 1)
-        let storedOutput = try #require(storedOutputs.first)
-        #expect(storedOutput.tokenData == tokenData)
-    }
-
-    @Test("refresh stores token data from unspent outputs (all usages)")
-    func refreshStoresTokenDataFromUnspentOutputsWhenUsageIsNil() async throws {
-        let book = try await AddressBookCashTokensTestData.makeAddressBook()
-        let entry = try await book.selectNextEntry(for: .receiving)
-
-        let tokenData = try AddressBookCashTokensTestData.makeTokenData()
-        let utxo = OpalBase.Transaction.Output.Unspent(
-            value: 7_000,
-            lockingScript: entry.address.lockingScript.data,
-            tokenData: tokenData,
-            previousTransactionHash: OpalBase.Transaction.Hash(
-                naturalOrder: Data(repeating: 0x33, count: 32)
-            ),
-            previousTransactionOutputIndex: 0
-        )
-
-        let reader = AddressReaderClient(unspentByAddress: [entry.address.string: [utxo]])
-
-        let refresh = try await book.refreshUTXOSet(using: reader)
-
-        let refreshedOutputs = try #require(refresh.utxosByAddress[entry.address])
-        #expect(refreshedOutputs.count == 1)
-        let refreshedOutput = try #require(refreshedOutputs.first)
-        #expect(refreshedOutput.tokenData == tokenData)
-
-        let storedOutputs = await book.listUTXOs(for: entry.address)
-        #expect(storedOutputs.count == 1)
-        let storedOutput = try #require(storedOutputs.first)
-        #expect(storedOutput.tokenData == tokenData)
+        #expect(refresh.utxosByAddress[receiving.address]?.map(\.tokenData) == [tokenData])
+        #expect(await book.listUTXOs(for: receiving.address).map(\.tokenData) == [tokenData])
+        if includeChange {
+            #expect(refresh.utxosByAddress[change.address]?.map(\.tokenData) == [tokenData])
+            #expect(await book.listUTXOs(for: change.address).map(\.tokenData) == [tokenData])
+        } else {
+            #expect(refresh.utxosByAddress[change.address] == nil)
+            #expect(await book.listUTXOs(for: change.address).isEmpty)
+        }
     }
 
     @Test("refresh updates cached address balance")

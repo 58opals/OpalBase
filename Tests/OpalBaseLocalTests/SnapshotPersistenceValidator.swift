@@ -1146,8 +1146,14 @@ struct SnapshotPersistenceValidator {
         #expect(try await book.readCachedBalance(for: entry.address) == OpalBase.Satoshi(1_234))
     }
 
-    @Test("address book restore rejects malformed merkle proof branch hashes before mutation")
-    func addressBookRestoreRejectsMalformedMerkleProofBranchHashesBeforeMutation() async throws {
+    @Test(
+        "address book restore rejects short and prefixed merkle proof hashes before mutation",
+        arguments: MerkleProofHashField.allCases, [false, true]
+    )
+    fileprivate func addressBookRestoreRejectsInvalidMerkleProofHashes(
+        field: MerkleProofHashField,
+        isPrefixed: Bool
+    ) async throws {
         let account = try await AccountTestFixtures.makeAccount()
         let book = await account.addressBook
         let entry = try #require(await book.listEntries(for: .receiving).first)
@@ -1159,6 +1165,10 @@ struct SnapshotPersistenceValidator {
 
         let snapshot = await book.makeSnapshot()
         let alteredReceivingEntries = makeReceivingEntriesWithChangedBalance(from: snapshot, for: entry)
+        let hash = isPrefixed ? "0x" + String(repeating: "1", count: 64) : "abcd"
+        let expectedError: OpalBase.Address.Book.Error = isPrefixed
+            ? .invalidSnapshotMerkleProofHash(hash)
+            : .invalidSnapshotMerkleProofHashLength(expected: 32, actual: 2)
         let malformedTransaction = OpalBase.Address.Book.Snapshot.Transaction(
             transactionHash: String(repeating: "1", count: 64),
             height: 1,
@@ -1173,8 +1183,8 @@ struct SnapshotPersistenceValidator {
             merkleProof: .init(
                 blockHeight: 1,
                 position: 0,
-                branch: ["abcd"],
-                blockHash: nil
+                branch: field == .branch ? [hash] : [],
+                blockHash: field == .block ? hash : nil
             ),
             lastVerifiedHeight: 1,
             lastCheckedAt: .now
@@ -1186,164 +1196,15 @@ struct SnapshotPersistenceValidator {
             transactions: [malformedTransaction]
         )
 
-        await #expect(
-            throws: OpalBase.Address.Book.Error.invalidSnapshotMerkleProofHashLength(
-                expected: OpalBase.Transaction.Hash.expectedByteCount,
-                actual: 2
-            )
-        ) {
+        await #expect(throws: expectedError) {
             try await book.refresh(with: malformedSnapshot)
         }
         #expect(try await book.readCachedBalance(for: entry.address) == OpalBase.Satoshi(1_234))
     }
 
-    @Test("address book restore rejects prefixed merkle proof branch hashes before mutation")
-    func rejectPrefixedMerkleProofBranchHashesBeforeAddressBookRestoreMutation() async throws {
-        let account = try await AccountTestFixtures.makeAccount()
-        let book = await account.addressBook
-        let entry = try #require(await book.listEntries(for: .receiving).first)
-        try await book.updateCachedBalance(
-            for: entry.address,
-            balance: try OpalBase.Satoshi(1_234),
-            timestamp: .now
-        )
-
-        let snapshot = await book.makeSnapshot()
-        let alteredReceivingEntries = makeReceivingEntriesWithChangedBalance(from: snapshot, for: entry)
-        let prefixedBranchHash = "0x\(String(repeating: "1", count: 64))"
-        let malformedTransaction = OpalBase.Address.Book.Snapshot.Transaction(
-            transactionHash: String(repeating: "1", count: 64),
-            height: 1,
-            fee: nil,
-            scriptHashes: [entry.address.makeScriptHash().hexadecimalString],
-            firstSeenAt: .now,
-            lastUpdatedAt: .now,
-            status: .confirmed,
-            confirmationHeight: 1,
-            confirmedAt: .now,
-            verificationStatus: .verified,
-            merkleProof: .init(
-                blockHeight: 1,
-                position: 0,
-                branch: [prefixedBranchHash],
-                blockHash: nil
-            ),
-            lastVerifiedHeight: 1,
-            lastCheckedAt: .now
-        )
-        let malformedSnapshot = OpalBase.Address.Book.Snapshot(
-            receivingEntries: alteredReceivingEntries,
-            changeEntries: snapshot.changeEntries,
-            utxos: snapshot.utxos,
-            transactions: [malformedTransaction]
-        )
-
-        await #expect(
-            throws: OpalBase.Address.Book.Error.invalidSnapshotMerkleProofHash(prefixedBranchHash)
-        ) {
-            try await book.refresh(with: malformedSnapshot)
-        }
-        #expect(try await book.readCachedBalance(for: entry.address) == OpalBase.Satoshi(1_234))
-    }
-
-    @Test("address book restore rejects malformed merkle proof block hashes before mutation")
-    func addressBookRestoreRejectsMalformedMerkleProofBlockHashesBeforeMutation() async throws {
-        let account = try await AccountTestFixtures.makeAccount()
-        let book = await account.addressBook
-        let entry = try #require(await book.listEntries(for: .receiving).first)
-        try await book.updateCachedBalance(
-            for: entry.address,
-            balance: try OpalBase.Satoshi(1_234),
-            timestamp: .now
-        )
-
-        let snapshot = await book.makeSnapshot()
-        let alteredReceivingEntries = makeReceivingEntriesWithChangedBalance(from: snapshot, for: entry)
-        let malformedTransaction = OpalBase.Address.Book.Snapshot.Transaction(
-            transactionHash: String(repeating: "1", count: 64),
-            height: 1,
-            fee: nil,
-            scriptHashes: [entry.address.makeScriptHash().hexadecimalString],
-            firstSeenAt: .now,
-            lastUpdatedAt: .now,
-            status: .confirmed,
-            confirmationHeight: 1,
-            confirmedAt: .now,
-            verificationStatus: .verified,
-            merkleProof: .init(
-                blockHeight: 1,
-                position: 0,
-                branch: [],
-                blockHash: "abcd"
-            ),
-            lastVerifiedHeight: 1,
-            lastCheckedAt: .now
-        )
-        let malformedSnapshot = OpalBase.Address.Book.Snapshot(
-            receivingEntries: alteredReceivingEntries,
-            changeEntries: snapshot.changeEntries,
-            utxos: snapshot.utxos,
-            transactions: [malformedTransaction]
-        )
-
-        await #expect(
-            throws: OpalBase.Address.Book.Error.invalidSnapshotMerkleProofHashLength(
-                expected: OpalBase.Transaction.Hash.expectedByteCount,
-                actual: 2
-            )
-        ) {
-            try await book.refresh(with: malformedSnapshot)
-        }
-        #expect(try await book.readCachedBalance(for: entry.address) == OpalBase.Satoshi(1_234))
-    }
-
-    @Test("address book restore rejects prefixed merkle proof block hashes before mutation")
-    func rejectPrefixedMerkleProofBlockHashesBeforeAddressBookRestoreMutation() async throws {
-        let account = try await AccountTestFixtures.makeAccount()
-        let book = await account.addressBook
-        let entry = try #require(await book.listEntries(for: .receiving).first)
-        try await book.updateCachedBalance(
-            for: entry.address,
-            balance: try OpalBase.Satoshi(1_234),
-            timestamp: .now
-        )
-
-        let snapshot = await book.makeSnapshot()
-        let alteredReceivingEntries = makeReceivingEntriesWithChangedBalance(from: snapshot, for: entry)
-        let prefixedBlockHash = "0x\(String(repeating: "1", count: 64))"
-        let malformedTransaction = OpalBase.Address.Book.Snapshot.Transaction(
-            transactionHash: String(repeating: "1", count: 64),
-            height: 1,
-            fee: nil,
-            scriptHashes: [entry.address.makeScriptHash().hexadecimalString],
-            firstSeenAt: .now,
-            lastUpdatedAt: .now,
-            status: .confirmed,
-            confirmationHeight: 1,
-            confirmedAt: .now,
-            verificationStatus: .verified,
-            merkleProof: .init(
-                blockHeight: 1,
-                position: 0,
-                branch: [],
-                blockHash: prefixedBlockHash
-            ),
-            lastVerifiedHeight: 1,
-            lastCheckedAt: .now
-        )
-        let malformedSnapshot = OpalBase.Address.Book.Snapshot(
-            receivingEntries: alteredReceivingEntries,
-            changeEntries: snapshot.changeEntries,
-            utxos: snapshot.utxos,
-            transactions: [malformedTransaction]
-        )
-
-        await #expect(
-            throws: OpalBase.Address.Book.Error.invalidSnapshotMerkleProofHash(prefixedBlockHash)
-        ) {
-            try await book.refresh(with: malformedSnapshot)
-        }
-        #expect(try await book.readCachedBalance(for: entry.address) == OpalBase.Satoshi(1_234))
+    fileprivate enum MerkleProofHashField: CaseIterable {
+        case branch
+        case block
     }
 
     @Test("address book restore rejects out-of-range merkle proof positions before mutation")

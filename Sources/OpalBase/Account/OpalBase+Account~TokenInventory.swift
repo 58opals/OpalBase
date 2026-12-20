@@ -4,12 +4,10 @@ import Foundation
 
 extension _OpalBase.Account {
     public func loadUnspentOutputBalances() async throws -> UnspentOutputBalances {
-        let balances = try await addressBook.calculateUnspentOutputBalances()
-        return UnspentOutputBalances(balances)
+        try await addressBook.calculateUnspentOutputBalances()
     }
     
     public func loadTokenInventory() async throws -> TokenInventory {
-        let inventory = try await addressBook.calculateTokenInventory()
-        return TokenInventory(inventory)
+        try await addressBook.calculateTokenInventory()
     }
 }

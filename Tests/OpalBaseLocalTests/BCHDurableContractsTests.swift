@@ -7,7 +7,7 @@ import Testing
 struct BCHDurableContractsTests {
     @Test("Fresh confirmed scan bounds issuance independently of local flags and branches")
     func boundedIssuance() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let chain = makeChain()
         let frontier = try await account.refreshConfirmedAddressFrontier(network: .mainnet, using: chain)
         for index in UInt32(0)...19 {
@@ -17,7 +17,7 @@ struct BCHDurableContractsTests {
         await #expect(throws: OpalBase.BCHSubmissionError.addressAllocationBlocked) {
             _ = try await account.boundedReceivingAddress(at: 20, frontier: frontier)
         }
-        let fresh = try await makeAccount()
+        let fresh = try await AccountTestFixtures.makeAccount()
         let freshFrontier = try await fresh.refreshConfirmedAddressFrontier(network: .mainnet, using: chain)
         #expect(freshFrontier.receivingHighestIndex == -1)
         #expect(freshFrontier.changeHighestIndex == -1)
@@ -25,7 +25,7 @@ struct BCHDurableContractsTests {
 
     @Test("Confirmed history extends only its branch; refresh invalidates prior frontier")
     func historyFrontier() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let entries = await account.listDerivedAddresses(for: .receiving)
         let address = try #require(entries.first { $0.derivationPath.index == 19 })
         let hash = OpalBase.Transaction.Hash(naturalOrder: Data(repeating: 9, count: 32))
@@ -144,7 +144,7 @@ struct BCHDurableContractsTests {
 
     @Test("Reconciled unknown claims end their invocation and preserve refreshed unspent inputs", arguments: [false, true])
     func reconciledClaimDisposal(stillActive: Bool) async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let first = try await addInput(to: account, byte: 0x41)
         let second = try await addInput(to: account, byte: 0x42)
         let plan = try await account.prepareSpend(payment(amount: 30_000))
@@ -216,7 +216,7 @@ struct BCHDurableContractsTests {
 
     @Test("Bounded change stays at its branch frontier through cancellation and no-change completion")
     func reusableChange() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         _ = try await addInput(to: account)
         let frontier = try await account.refreshConfirmedAddressFrontier(network: .mainnet, using: makeChain())
         let first = try await account.prepareBoundedSpend(payment(amount: 19_500), frontier: frontier)
@@ -236,7 +236,7 @@ struct BCHDurableContractsTests {
 
     @Test("A new coherent chain mutation invalidates a bounded preparation")
     func invalidatedFrontier() async throws {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         _ = try await addInput(to: account)
         let frontier = try await account.refreshConfirmedAddressFrontier(network: .mainnet, using: makeChain())
         let plan = try await account.prepareBoundedSpend(payment(amount: 10_000), frontier: frontier)
@@ -265,27 +265,16 @@ struct BCHDurableContractsTests {
         await #expect(throws: (any Error).self) { try await next.cancelReservation() }
     }
 
-    private func makeAccount() async throws -> OpalBase.Account {
-        let words = Array(repeating: "abandon", count: 11) + ["about"]
-        let wallet = try OpalBase.Wallet(mnemonic: OpalBase.Key.Mnemonic(phrase: words.joined(separator: " ")))
-        try await wallet.addAccount(unhardenedIndex: 0)
-        return try await wallet.fetchAccount(at: 0)
-    }
-
     private func addInput(to account: OpalBase.Account, byte: UInt8 = 0x41) async throws -> OpalBase.Transaction.Output.Unspent {
-        let derived = try await account.selectNextDerivedAddress(for: .receiving)
-        let value = OpalBase.Transaction.Output.Unspent(value: 20_000, lockingScript: derived.address.lockingScript.data,
-            previousTransactionHash: .init(naturalOrder: Data(repeating: byte, count: 32)), previousTransactionOutputIndex: 0)
-        await account.addressBook.addUTXOs([value])
-        return value
+        try await AccountTestFixtures.addUnspentOutput(to: account, value: 20_000, hashByte: byte)
     }
 
     private func payment(amount: UInt64) throws -> OpalBase.Account.Payment {
-        .init(recipients: [.init(address: try .init("bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a"), amount: try .init(amount))], shouldAllowDustDonation: true)
+        .init(recipients: [.init(address: try .init(AccountTestFixtures.standardAddressString), amount: try .init(amount))], shouldAllowDustDonation: true)
     }
 
     private func makePlan() async throws -> (OpalBase.Account, OpalBase.Account.SpendPlan, OpalBase.Transaction.Output.Unspent) {
-        let account = try await makeAccount()
+        let account = try await AccountTestFixtures.makeAccount()
         let selected = try await addInput(to: account)
         return (account, try await account.prepareSpend(payment(amount: 10_000)), selected)
     }

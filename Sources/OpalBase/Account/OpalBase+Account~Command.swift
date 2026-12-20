@@ -29,7 +29,7 @@ extension _OpalBase.Account {
                         OpalDiagnostics.Field.publicValue(OpalDiagnostics.Field.Name.utxoCount, refresh.utxosByAddress.values.reduce(0) { $0 + $1.count })
                     ]
                 )
-                return UTXORefresh(refresh)
+                return refresh
             } catch {
                 OpalDiagnostics.record(
                     OpalDiagnostics.Event.utxoRefreshFailed,
@@ -38,13 +38,6 @@ extension _OpalBase.Account {
                 )
                 throw error
             }
-        }
-    }
-
-    func refreshAddressBookUTXOSet(using service: any OpalBase.Network.AddressReadable,
-                                   usage: OpalBase.Key.DerivationPath.Usage? = nil) async throws -> OpalBase.Address.Book.UTXORefresh {
-        try await addressBook.chainRefreshCoordinator.performExclusively {
-            try await self.addressBook.refreshUTXOSet(using: service, usage: usage)
         }
     }
 }

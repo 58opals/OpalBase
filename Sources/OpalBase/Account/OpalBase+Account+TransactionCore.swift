@@ -61,23 +61,13 @@ extension _OpalBase.Account {
             try OpalBase.Satoshi($0.value)
         }
 
-        let bchChangeAmount: OpalBase.Satoshi
         do {
-            bchChangeAmount = try totalOutput - recipientTotal
+            let changeAmount = try totalOutput - recipientTotal
+            let change = try findBCHChange(in: transaction, changeEntry: changeEntry, amount: changeAmount)
+            return .init(transaction: transaction, fee: fee, bchChange: change)
         } catch {
             throw mapBuildError(error)
         }
-        
-        let change: SpendPlan.TransactionResult.Change?
-        do {
-            change = try findBCHChange(in: transaction,
-                                       changeEntry: changeEntry,
-                                       amount: bchChangeAmount)
-        } catch {
-            throw mapBuildError(error)
-        }
-        
-        return .init(transaction: transaction, fee: fee, bchChange: change)
     }
     
     private static func findBCHChange(

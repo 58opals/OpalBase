@@ -15,10 +15,6 @@ extension _OpalBase.Address.Book.UTXORepository {
         return utxos.sorted { $0.compareOrder(before: $1) }
     }
     
-    func sortUTXOs(by areInIncreasingOrder: (OpalBase.Transaction.Output.Unspent, OpalBase.Transaction.Output.Unspent) -> Bool) -> [OpalBase.Transaction.Output.Unspent] {
-        allUTXOs.sorted(by: areInIncreasingOrder)
-    }
-    
     var allUTXOs: Set<OpalBase.Transaction.Output.Unspent> {
         Set(utxosByOutpoint.values)
     }

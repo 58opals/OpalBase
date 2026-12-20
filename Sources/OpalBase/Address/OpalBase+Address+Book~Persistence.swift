@@ -4,6 +4,8 @@ import Foundation
 import OpalCrypto
 
 extension _OpalBase.Address.Book {
+    typealias Snapshot = OpalBase.Account.Snapshot.AddressBook
+
     static let maximumImplicitSnapshotEntryCount = 1_000
 
     init(from snapshot: Snapshot,

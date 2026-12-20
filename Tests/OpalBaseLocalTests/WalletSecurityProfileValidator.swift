@@ -407,8 +407,8 @@ struct WalletSecurityProfileValidator {
         let authoring = OpalBase.WalletTransactionAuthoringInteractor(privateAccount: account)
 
         let plan = try await authoring.prepareSpendForExternalReview(payment)
-        let planInputOutpoints = plan.inputs.map(TransactionOutpoint.init)
-        let envelopeInputOutpoints = plan.envelope.unsignedTransaction.inputs.map(TransactionOutpoint.init)
+        let planInputOutpoints = plan.inputs.map(OpalBase.Transaction.Outpoint.init)
+        let envelopeInputOutpoints = plan.envelope.unsignedTransaction.inputs.map(OpalBase.Transaction.Outpoint.init)
 
         #expect(plan.inputs.count == 2)
         #expect(planInputOutpoints == envelopeInputOutpoints)
@@ -606,25 +606,6 @@ struct WalletSecurityProfileValidator {
                 let persistenceSession = await OpalBase.Storage.PersistenceSession(storage: storage)
                 return OpalBase.WalletSecretAccessInteractor(persistenceSession: persistenceSession)
             }
-        }
-    }
-
-    struct TransactionOutpoint: Equatable, Sendable, CustomStringConvertible {
-        let hash: OpalBase.Transaction.Hash
-        let outputIndex: UInt32
-
-        var description: String {
-            "\(hash.reverseOrder.hexadecimalString):\(outputIndex)"
-        }
-
-        init(_ input: OpalBase.Transaction.Input) {
-            self.hash = input.previousTransactionHash
-            self.outputIndex = input.previousTransactionOutputIndex
-        }
-
-        init(_ unspentOutput: OpalBase.Transaction.Output.Unspent) {
-            self.hash = unspentOutput.previousTransactionHash
-            self.outputIndex = unspentOutput.previousTransactionOutputIndex
         }
     }
 

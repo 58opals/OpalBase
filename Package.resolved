@@ -1,12 +1,12 @@
 {
-  "originHash" : "0749f93941b253a8cb48c6b16166d67853153e48de2b35313322c1141b754551",
+  "originHash" : "d3333b83cec2c0afcb5d2f387bc17f28056e8e03a5cb447dd416645e01579aaa",
   "pins" : [
     {
       "identity" : "opalcrypto",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/58opals/OpalCrypto.git",
       "state" : {
-        "revision" : "a12db603253f97cc3d60de2b1c97d69a39369e2c"
+        "revision" : "5b84144886f18439229e26beb28055450ee2cf48"
       }
     },
     {
@@ -14,7 +14,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/58opals/OpalDiagnostics.git",
       "state" : {
-        "revision" : "4b7fd12e2e1b7c7f4a558b87158015acb341103e"
+        "revision" : "03ada9a30171fa9425a3cc4dc42b9c7bc051f50f"
       }
     },
     {
@@ -22,7 +22,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/58opals/SwiftFulcrum.git",
       "state" : {
-        "revision" : "bdf3d5fd674cef49602930959bf952087815a987"
+        "revision" : "7ec5776d33d1ba782d308c37b8f4e22c7185d277"
       }
     }
   ],

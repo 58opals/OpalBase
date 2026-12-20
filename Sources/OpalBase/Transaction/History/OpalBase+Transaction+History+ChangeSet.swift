@@ -26,29 +26,4 @@ extension _OpalBase.Transaction.History.ChangeSet {
         updated.append(contentsOf: other.updated)
         removed.append(contentsOf: other.removed)
     }
-    
-    mutating func applyVerificationUpdates(_ records: [OpalBase.Transaction.History.Record]) {
-        guard !records.isEmpty else { return }
-        
-        var insertedIndicesByHash: [OpalBase.Transaction.Hash: Int] = .init()
-        for (index, record) in inserted.enumerated() {
-            insertedIndicesByHash[record.transactionHash] = index
-        }
-        
-        var updatedIndicesByHash: [OpalBase.Transaction.Hash: Int] = .init()
-        for (index, record) in updated.enumerated() {
-            updatedIndicesByHash[record.transactionHash] = index
-        }
-        
-        for record in records {
-            if let index = insertedIndicesByHash[record.transactionHash] {
-                inserted[index] = record
-            } else if let index = updatedIndicesByHash[record.transactionHash] {
-                updated[index] = record
-            } else {
-                updatedIndicesByHash[record.transactionHash] = updated.count
-                updated.append(record)
-            }
-        }
-    }
 }

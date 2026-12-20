@@ -54,16 +54,6 @@ extension _OpalBase.Address.Book.Inventory {
             return updatedEntry
         }
         
-        mutating func updateAllEntries(_ update: (inout OpalBase.Address.Book.Entry) -> Void) {
-            for index in receivingEntries.indices {
-                update(&receivingEntries[index])
-            }
-            
-            for index in changeEntries.indices {
-                update(&changeEntries[index])
-            }
-        }
-        
         private mutating func updateEntries(for usage: OpalBase.Key.DerivationPath.Usage,
                                             _ mutate: (inout [OpalBase.Address.Book.Entry]) -> Void) {
             switch usage {
