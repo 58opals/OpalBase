@@ -23,6 +23,14 @@ The construction-bound secret-persistence cleanup is a source-breaking change in
 
 `Account.refreshConfirmedAddressFrontier`, `boundedReceivingAddress(at:frontier:)`, and `prepareBoundedSpend` provide the fixed twenty-entry receive window and frontier-compatible change candidate. Applications own durable issuance, request identity, policy, continuity, spending restrictions and retained-byte recovery. See [Durable BCH integration](durable-bch.md) for the complete contract and its provider/reorganization limits.
 
+### Verify a competing spend
+
+Call `OpalBase.Transaction.CompetingSpend.verify(originalTransactionHash:expectedView:evidence:)` with the original transaction ID and a `View` scoped to its nonempty set of exact selected `Transaction.Outpoint` values. Build the expected view from the caller's accepted observation and payment scope. It binds the network, authenticated source ID, observation ID, tip height and hash, observation time, and selected outpoints. Supply the source-bound `Evidence` with the candidate ID and bytes, block header, Merkle proof, and the source's independently reported active block height and hash as of that tip. Tip and block hashes, any optional `MerkleProof.blockHash`, and Merkle siblings use natural-order digest bytes. Convert displayed hash hex at the transport boundary.
+
+The caller selects and authenticates one trusted full-node-backed source and checks the observation for freshness, completeness and consistency. The source selects the active chain and attests that the named block belongs to that observation. The verifier checks the header hash, proof height, branch shape, position and root against the supplied block identity. Consensus and chain selection remain with the source.
+
+A returned fact carries both transaction IDs, all matching outpoints, the block and the accepted view, plus the decoded outputs in transaction order. A different transaction may pay the same destination. A valid original transaction or valid candidate with no shared inputs returns `nil`. Invalid evidence throws a validation or codec error. Both a fact and `nil` describe only this candidate and give no proof of absence. Revalidate the observation before relying on a fact, including the tip hash to detect a same-height replacement.
+
 ## Wallet And Account Facades
 
 ### `WalletManagementInteractor`
