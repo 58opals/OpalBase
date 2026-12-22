@@ -23,7 +23,7 @@ extension _OpalBase.Address.Book.UTXORepository {
         var spendable = allUTXOs
         spendable.subtract(reservedUTXOs)
         return Set(spendable.filter {
-            !claimedOutpoints.contains(Outpoint($0))
+            !claimedOutpoints.contains(Outpoint($0)) && !isDisputed($0)
         })
     }
     

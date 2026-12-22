@@ -49,7 +49,7 @@ extension _OpalBase.Address.Book {
             guard reuseMatchingReservation else {
                 throw OpalBase.Address.Book.Error.utxoNotFound
             }
-            guard utxoStore.containsExact(utxoSet, tokenSelectionPolicy: tokenSelectionPolicy) else {
+            guard utxoStore.containsEligibleInputs(utxoSet, tokenSelectionPolicy: tokenSelectionPolicy) else {
                 throw OpalBase.Address.Book.Error.utxoNotFound
             }
 

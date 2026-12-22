@@ -141,6 +141,7 @@ struct AccountChainRefreshValidator {
     @Test("An overlapping address read cannot overwrite the newer account commit")
     func overlappingReads() async throws {
         let fixture = try await Fixture()
+        let beforeSpend = await fixture.account.makeSnapshot()
         let spend = try fixture.makeSpend()
         let client = WalletFulcrumReadinessAddressClient()
         let held = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
@@ -180,6 +181,79 @@ struct AccountChainRefreshValidator {
         #expect(final.history == committed.history)
         #expect(!final.isStale)
         #expect(WalletFulcrumReadinessAddressClient.Query.historyCount(change, in: await client.queries.snapshot()) == 3)
+
+        // A newer covering commit can keep the coin while the older list omitted it.
+        let oldHistory = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        await client.setUnspentReplies([.value([]), .value([spend.coin(at: 1)])], for: change)
+        let confirmed = OpalBase.Network.TransactionHistoryEntry(transactionIdentifier: spend.history.transactionIdentifier,
+                                                               blockHeight: 11, fee: nil)
+        await client.setHistoryReplies([.held(oldHistory), .value([confirmed])], for: change)
+        await client.setHistoryReplies([.value([fixture.funding.history, confirmed])], for: receiving)
+        let lateFailure = Task {
+            try await fixture.account.refreshMonitoringAddressChainState(
+                for: fixture.change, using: .init(client), includeUnconfirmed: true, transactionReader: .init(raw),
+                mutationPermit: permit, didRefreshHistory: { _ in Issue.record("Older history published") },
+                didRefreshUTXOs: { _ in Issue.record("Older inventory published") }
+            )
+        }
+        defer {
+            oldHistory.fail("late refresh test cleanup")
+            lateFailure.cancel()
+        }
+        _ = try await client.queries.wait("older empty inventory is followed by pending history") {
+            WalletFulcrumReadinessAddressClient.Query.historyCount(change, in: $0) == 4
+        }
+        let covering = try await walletFulcrumReadinessBounded("covering refresh confirms the change coin") {
+            await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+                for: fixture.receiving, dependencies: monitor.dependencies, mutationPermit: permit
+            )
+        }
+        try #require(covering.successfulPermit != nil)
+        oldHistory.fail(URLError(.timedOut))
+        await #expect(throws: OpalBase.Address.Book.Error.self) { try await lateFailure.value }
+        let afterLateFailure = try await fixture.account.makeChainStateSnapshot()
+        #expect(afterLateFailure.disputedOutpoints.isEmpty)
+        #expect(afterLateFailure.addressBook.utxos == committed.addressBook.utxos)
+
+        let changeCoin = spend.coin(at: 1)
+        await client.setUnspentReplies([.value([changeCoin])], for: change)
+        await client.setHistoryReplies([.value([confirmed])], for: change)
+        let refreshedChange = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+            for: fixture.change, dependencies: monitor.dependencies, mutationPermit: permit
+        )
+        try #require(refreshedChange.successfulPermit != nil)
+        let timeout = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        timeout.fail(URLError(.timedOut))
+        let moved = OpalBase.Network.TransactionHistoryEntry(transactionIdentifier: spend.history.transactionIdentifier,
+                                                           blockHeight: 12, fee: nil)
+        await client.setHistoryReplies([.value([fixture.funding.history, moved])], for: receiving)
+        await client.setUnspentReplies([.value([])], for: change)
+        await client.setHistoryReplies([.held(timeout)], for: change)
+        let relatedFailure = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+            for: fixture.receiving, dependencies: monitor.dependencies, mutationPermit: permit
+        )
+        #expect(relatedFailure.retry == .immediate)
+        let changeReads = WalletFulcrumReadinessAddressClient.Query.historyCount(change, in: await client.queries.snapshot())
+        await client.setHistoryReplies([.value([fixture.funding.history, confirmed])], for: receiving)
+        let receivingOnly = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+            for: fixture.receiving, dependencies: monitor.dependencies, mutationPermit: permit
+        )
+        try #require(receivingOnly.successfulPermit != nil)
+        #expect(WalletFulcrumReadinessAddressClient.Query.historyCount(change, in: await client.queries.snapshot()) == changeReads)
+        let disputed = try await fixture.account.makeChainStateSnapshot()
+        #expect(disputed.disputedOutpoints == [.init(changeCoin)])
+        #expect(disputed.isStale)
+        #expect(disputed.addressBook.utxos == committed.addressBook.utxos)
+
+        let withChange = await fixture.account.makeSnapshot()
+        try await fixture.account.refresh(with: withChange)
+        let reloaded = try await fixture.account.makeChainStateSnapshot()
+        #expect(reloaded.disputedOutpoints == [.init(changeCoin)])
+        #expect(reloaded.isStale)
+        try await fixture.account.refresh(with: beforeSpend)
+        let withoutChange = try await fixture.account.makeChainStateSnapshot()
+        #expect(withoutChange.balance.uint64 == 25_000)
+        #expect(!withoutChange.isStale)
         await monitor.stop()
     }
 
@@ -422,7 +496,7 @@ struct AccountChainRefreshValidator {
         let generation = OpalBase.Network.ChainRefreshGeneration()
         for cancel in [false, true] {
             let historyGate = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
-            await client.setUnspentReplies([.value(coins)], for: receiving)
+            await client.setUnspentReplies([.value([])], for: receiving)
             await client.setHistoryReplies([.held(historyGate)], for: receiving)
             let currentPermit = generation.makePermit()
             let priorReads = WalletFulcrumReadinessAddressClient.Query.historyCount(receiving, in: await client.queries.snapshot())
@@ -444,7 +518,9 @@ struct AccountChainRefreshValidator {
             if cancel { task.cancel() } else { generation.invalidate() }
             historyGate.succeed(history)
             await #expect(throws: CancellationError.self) { try await task.value }
-            assertRetained(try await fixture.account.makeChainStateSnapshot(), initial: initial)
+            let afterCancellation = try await fixture.account.makeChainStateSnapshot()
+            assertRetained(afterCancellation, initial: initial)
+            #expect(afterCancellation.disputedOutpoints.isEmpty)
         }
 
         // A newer history with older inventory is also incomplete evidence.
@@ -509,6 +585,95 @@ struct AccountChainRefreshValidator {
          queries.count { if case .unspent = $0 { true } else { false } })
     }
 
+    @Test("Incomplete reconciliation narrows spend selection without changing accepted accounting",
+          arguments: [false, true])
+    func disputedOutputAfterIncompleteRefresh(fullRefresh: Bool) async throws {
+        let fixture = try await Fixture(siblingValue: 15_000)
+        let account = fixture.account
+        let receiving = fixture.receiving.string
+        let retainedCoin = fixture.funding.coin(at: 0)
+        let disputedCoin = fixture.funding.coin(at: 1)
+        let coins = [retainedCoin, disputedCoin]
+        let history = [fixture.funding.history]
+        let client = WalletFulcrumReadinessAddressClient()
+        let spend = try Payment(inputs: [.init(previousTransactionHash: fixture.funding.hash,
+                                               previousTransactionOutputIndex: 1, unlockingScript: Data())],
+                                outputs: [.init(value: 14_500, lockingScript: Data([0x51]))])
+        let raw = RawReads(fixture.fundingBytes.merging([spend.hash: spend.raw]) { original, _ in original })
+        let reader = OpalBase.Network.TransactionReader(raw)
+        let monitor = fixture.makeMonitor(client, transactionReader: reader)
+        let permit = await monitor.eventHub.makeMutationPermit()
+        let authoring = OpalBase.WalletTransactionAuthoringInteractor(privateAccount: account)
+        let largerPayment = OpalBase.Account.Payment(recipients: [.init(address: fixture.change, amount: try .init(30_000))])
+        let smallerPayment = OpalBase.Account.Payment(recipients: [.init(address: fixture.change, amount: try .init(20_000))])
+
+        let accepted = try await account.makeChainStateSnapshot()
+        try #require(accepted.balance.uint64 == 40_000)
+        try #require(accepted.history.map(\.transactionHash) == [fixture.funding.hash])
+
+        // A failed list is distinct from a successful empty list. A later partial relist cannot lift a hold.
+        let attempts: [(WalletFulcrumReadinessAddressClient.Reply<[OpalBase.Transaction.Output.Unspent]>, Bool)] = [
+            (.value(coins), false), (.failure("required unspent"), false),
+            (.value([retainedCoin]), true), (.value(coins), true), (.failure("required unspent"), true),
+        ]
+        for (unspentReply, excludesDisputedCoin) in attempts {
+            let timeout = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+            timeout.fail(URLError(.timedOut))
+            await client.setUnspentReplies([unspentReply, unspentReply], for: receiving)
+            await client.setHistoryReplies([.held(timeout)], for: receiving)
+            if fullRefresh {
+                await #expect(throws: (any Swift.Error).self) {
+                    try await account.refreshChainState(using: .init(client), transactionReader: reader)
+                }
+            } else {
+                let result = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+                    for: fixture.receiving, dependencies: monitor.dependencies, mutationPermit: permit
+                )
+                #expect(result.successfulPermit == nil)
+            }
+            let snapshot = try await account.makeChainStateSnapshot()
+            #expect(snapshot.isStale)
+            #expect(snapshot.balance == accepted.balance)
+            #expect(snapshot.history == accepted.history)
+            #expect(Set(snapshot.addressBook.utxos) == Set(accepted.addressBook.utxos))
+            #expect(snapshot.disputedOutpoints == (excludesDisputedCoin ? [.init(disputedCoin)] : []))
+
+            if excludesDisputedCoin {
+                await #expect(throws: OpalBase.Account.Error.self) {
+                    let plan = try await authoring.prepareSpendForExternalReview(largerPayment)
+                    try await plan.cancelReservation()
+                }
+                let plan = try await authoring.prepareSpendForExternalReview(smallerPayment)
+                #expect(plan.inputs.map(OpalBase.Transaction.Outpoint.init) == [.init(retainedCoin)])
+                try await plan.cancelReservation()
+            } else {
+                let plan = try await authoring.prepareSpendForExternalReview(largerPayment)
+                #expect(Set(plan.inputs.map(OpalBase.Transaction.Outpoint.init)) == Set(coins.map(OpalBase.Transaction.Outpoint.init)))
+                try await plan.cancelReservation()
+            }
+        }
+
+        let unrelated = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
+            for: fixture.change, dependencies: monitor.dependencies, mutationPermit: permit
+        )
+        #expect(unrelated.successfulPermit != nil)
+        #expect(try await account.makeChainStateSnapshot().disputedOutpoints == [.init(disputedCoin)])
+
+        await client.setUnspentReplies([.value(fullRefresh ? [retainedCoin] : coins)], for: receiving)
+        await client.setHistoryReplies([.value(fullRefresh ? history + [spend.history] : history)], for: receiving)
+        _ = try await account.refreshChainState(using: .init(client), transactionReader: reader)
+        let recovered = try await account.makeChainStateSnapshot()
+        #expect(recovered.disputedOutpoints.isEmpty)
+        #expect(!recovered.isStale)
+        #expect(recovered.balance.uint64 == (fullRefresh ? 25_000 : 40_000))
+        #expect(recovered.history.contains { $0.transactionHash == spend.hash } == fullRefresh)
+        let restored = try await authoring.prepareSpendForExternalReview(fullRefresh ? smallerPayment : largerPayment)
+        let expected = fullRefresh ? [retainedCoin] : coins
+        #expect(Set(restored.inputs.map(OpalBase.Transaction.Outpoint.init)) == Set(expected.map(OpalBase.Transaction.Outpoint.init)))
+        try await restored.cancelReservation()
+        await monitor.stop()
+    }
+
     private func assertRetained(_ snapshot: OpalBase.Account.ChainStateSnapshot,
                                 initial: OpalBase.Account.ChainStateSnapshot) {
         #expect(snapshot.isStale)
@@ -527,16 +692,22 @@ private struct Fixture {
 
     var fundingBytes: [OpalBase.Transaction.Hash: Data] { [funding.hash: funding.raw, fundingParent.hash: fundingParent.raw] }
 
-    init() async throws {
+    init(siblingValue: UInt64? = nil) async throws {
         let original = try await AccountReadOnlyRuntimeValidator.makeReadOnlyAccount(from: AccountTestFixtures.makeAccount())
         receiving = try await original.selectNextDerivedAddress(for: .receiving).address
         change = try await original.selectNextDerivedAddress(for: .change).address
-        fundingParent = try Payment(outputs: [.init(value: 25_300, lockingScript: Data([0x51]))])
-        funding = try Payment(inputs: [.init(previousTransactionHash: fundingParent.hash,
-                                             previousTransactionOutputIndex: 0, unlockingScript: Data())],
-                              outputs: [.init(value: 25_000, lockingScript: receiving.lockingScript.data)])
+        fundingParent = try Payment(outputs: [.init(value: 25_300 + (siblingValue ?? 0), lockingScript: Data([0x51]))])
+        let script = receiving.lockingScript.data
+        var outputs = [OpalBase.Transaction.Output(value: 25_000, lockingScript: script)]
+        if let siblingValue {
+            outputs.append(.init(value: siblingValue, lockingScript: script))
+        }
+        let funding = try Payment(inputs: [.init(previousTransactionHash: fundingParent.hash,
+                                                 previousTransactionOutputIndex: 0, unlockingScript: Data())],
+                                  outputs: outputs)
+        self.funding = funding
         let client = WalletAddressReaderTestActor(
-            unspentByAddress: [receiving.string: [funding.coin(at: 0)]],
+            unspentByAddress: [receiving.string: outputs.indices.map { funding.coin(at: $0) }],
             historyByAddress: [receiving.string: [funding.history]]
         )
         _ = try await original.refreshUTXOSet(using: .init(client))

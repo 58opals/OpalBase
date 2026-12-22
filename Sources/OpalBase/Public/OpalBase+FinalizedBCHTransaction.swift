@@ -256,6 +256,9 @@ extension OpalBase.Address.Book {
         guard allowClaimed || claimedBCHInvocations[reservation.id] == nil else {
             throw OpalBase.BCHSubmissionError.reservationAlreadyClaimed
         }
+        guard allowClaimed || !state.utxos.contains(where: utxoStore.isDisputed) else {
+            throw OpalBase.BCHSubmissionError.inactiveReservation
+        }
         guard allowClaimed || spendReservationExpirationInterval <= 0 ||
               Date().timeIntervalSince(state.reservedAt) < spendReservationExpirationInterval else {
             throw OpalBase.BCHSubmissionError.inactiveReservation

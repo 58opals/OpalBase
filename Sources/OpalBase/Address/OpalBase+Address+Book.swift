@@ -31,6 +31,9 @@ extension _OpalBase.Address {
         package var utxoStore: UTXORepository
         var transactionLog: TransactionLog
         var restoredChainState = UUID()
+        // Per-address evidence is ordered by the start of its reconciliation.
+        var chainReadSequence: UInt64 = 0
+        var latestChainEvidence: [OpalBase.Address: UInt64] = [:]
         var pendingChainAddresses: Set<OpalBase.Address> = []
         var needsFullChainReconciliation = false
         var unresolvedChainTransactions: Set<OpalBase.Transaction.Hash> = []

@@ -1,17 +1,32 @@
 // OpalBase+Address+Book+ChainReconciliation.swift
 
 import Foundation
+import Synchronization
 
 extension _OpalBase.Address.Book {
     private typealias Hash = OpalBase.Transaction.Hash
     private typealias Outpoint = OpalBase.Transaction.Outpoint
     private typealias Record = OpalBase.Transaction.History.Record
+    private typealias Unspent = OpalBase.Transaction.Output.Unspent
 
     struct ConcurrentChainUpdate: Swift.Error {}
 
     private struct AddressState: Sendable {
         let history: History.QueryResult
-        let unspent: [OpalBase.Transaction.Output.Unspent]
+        let unspent: [Unspent]
+    }
+
+    private final class ChainRead: Sendable {
+        let sequence: UInt64
+        let restoration: UUID
+        let originalCoins: [Outpoint: Unspent]
+        let unspentReplies = Mutex<[OpalBase.Address: [Unspent]]>([:])
+
+        init(sequence: UInt64, restoration: UUID, originalCoins: [Outpoint: Unspent]) {
+            self.sequence = sequence
+            self.restoration = restoration
+            self.originalCoins = originalCoins
+        }
     }
 
     private struct TransactionDetails {
@@ -37,11 +52,34 @@ extension _OpalBase.Address.Book {
         if let mutationPermit, !mutationPermit.isCurrent { throw CancellationError() }
         try requireSnapshotRefreshAccess()
 
+        chainReadSequence += 1
+        let read = ChainRead(sequence: chainReadSequence, restoration: restoredChainState,
+                             originalCoins: utxoStore.utxosByOutpoint)
+        do {
+            return try await completeReconciliation(triggeredBy: address, using: reader,
+                includeUnconfirmed: includeUnconfirmed, transactionReader: transactionReader,
+                mutationPermit: mutationPermit, read: read)
+        } catch {
+            if !error.isCancellationError {
+                try? retainDisputedOutputs(from: read, using: mutationPermit)
+            }
+            throw error
+        }
+    }
+
+    private func completeReconciliation(
+        triggeredBy address: OpalBase.Address?,
+        using reader: OpalBase.Network.AddressReader,
+        includeUnconfirmed: Bool,
+        transactionReader: OpalBase.Network.TransactionReader?,
+        mutationPermit: OpalBase.Network.ChainRefreshMutationPermit?,
+        read: ChainRead
+    ) async throws -> (OpalBase.Account.UTXORefresh, OpalBase.Transaction.History.ChangeSet) {
         let originalInventory = inventory
-        let originalCoins = utxoStore.utxosByOutpoint
+        let originalCoins = read.originalCoins
+        let originalCoinScripts = Set(utxoStore.utxosByLockingScript.keys)
         let originalRecords = transactionLog
         let originalUnresolved = unresolvedChainTransactions
-        let restoration = restoredChainState
         let originalAddresses = originalInventory.allEntries.map(\.address)
         if let address {
             guard originalInventory.contains(address: address) else { throw Error.addressNotFound }
@@ -53,7 +91,7 @@ extension _OpalBase.Address.Book {
         var committed = false
         defer {
             // A related update can clear stale evidence while this read is suspended.
-            if !committed, let address, restoredChainState == restoration {
+            if !committed, let address, restoredChainState == read.restoration {
                 pendingChainAddresses.insert(address)
             }
         }
@@ -73,6 +111,11 @@ extension _OpalBase.Address.Book {
             let batch = try await targets.mapConcurrently { address in
                 let scriptHash = address.makeScriptHash().hexadecimalString
                 let unspent = try await reader.fetchUnspentOutputs(for: address.string, tokenFilter: .include)
+                // Preserve the reply even when its history or another address's read fails.
+                if originalCoinScripts.contains(address.lockingScript.data) {
+                    try Task.checkCancellation()
+                    read.unspentReplies.withLock { $0[address] = unspent }
+                }
                 // Unconfirmed spends can change inventory even in a confirmed-only history view.
                 let history = try await self.fetchHistoryQueryResult(for: address, scriptHash: scriptHash,
                                                                      using: reader, includeUnconfirmed: true)
@@ -152,11 +195,12 @@ extension _OpalBase.Address.Book {
 
         // Snapshot replacement and new derivations may reenter the actor during I/O.
         try requireSnapshotRefreshAccess()
-        guard restoredChainState == restoration else { throw CancellationError() }
+        guard restoredChainState == read.restoration else { throw CancellationError() }
         guard originalAddresses == inventory.allEntries.map(\.address),
               originalUnresolved == unresolvedChainTransactions, originalRecords == transactionLog,
               originalCoins.count == utxoStore.utxosByOutpoint.count,
-              originalCoins.values.allSatisfy({ utxoStore.containsExact([$0]) }) else {
+              originalCoins.values.allSatisfy({ utxoStore.containsExact([$0]) }),
+              states.keys.allSatisfy({ latestChainEvidence[$0, default: 0] < read.sequence }) else {
             throw ConcurrentChainUpdate()
         }
 
@@ -268,11 +312,13 @@ extension _OpalBase.Address.Book {
         let totalBalance = try nextCoins.listUTXOs().sumSatoshi { try OpalBase.Satoshi($0.value) }
         let historyChange = nextHistory.changes(since: originalRecords)
         unresolved = unresolved.filter { nextHistory.loadRecord(for: $0) != nil }
+        nextCoins.disputedOutputs = nextCoins.disputedOutputs.filter { states[$0.value] == nil }
 
         try commitChainRefresh(using: mutationPermit) {
             inventory = nextInventory
             utxoStore = nextCoins
             transactionLog = nextHistory
+            for address in states.keys { latestChainEvidence[address] = read.sequence }
             pendingChainAddresses.subtract(states.keys)
             if readAllAddresses { needsFullChainReconciliation = false }
             unresolvedChainTransactions = unresolved
@@ -281,6 +327,37 @@ extension _OpalBase.Address.Book {
         for entry in newEntries { await notifyNewEntry(entry) }
         return (.init(utxosByAddress: Dictionary(uniqueKeysWithValues: changes.map { ($0.address, $0.updated) }), changeSets: changes, totalBalance: totalBalance),
                 historyChange)
+    }
+
+    private func retainDisputedOutputs(
+        from read: ChainRead,
+        using mutationPermit: OpalBase.Network.ChainRefreshMutationPermit?
+    ) throws {
+        guard restoredChainState == read.restoration else { return }
+        try requireSnapshotRefreshAccess()
+
+        let replies = read.unspentReplies.withLock { $0 }
+        var disputed: [Outpoint: OpalBase.Address] = [:]
+        for (address, reply) in replies {
+            guard latestChainEvidence[address, default: 0] < read.sequence,
+                  let change = try? makeUTXOChangeSet(for: address, with: reply),
+                  change.updated.allSatisfy({ coin in
+                      read.originalCoins[Outpoint(coin)]?.hasSameOutpointAndPayload(as: coin) ?? true
+                  }) else { continue }
+            for coin in change.removed {
+                let outpoint = Outpoint(coin)
+                if read.originalCoins[outpoint]?.hasSameOutpointAndPayload(as: coin) == true {
+                    disputed[outpoint] = address
+                }
+            }
+        }
+        guard !disputed.isEmpty else { return }
+        try commitChainRefresh(using: mutationPermit) {
+            for (outpoint, address) in disputed {
+                utxoStore.disputedOutputs[outpoint] = address
+                latestChainEvidence[address] = read.sequence
+            }
+        }
     }
 
     private func resolveDetails(

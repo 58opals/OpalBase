@@ -8,6 +8,7 @@ extension _OpalBase.Address.Book {
 
         var utxosByLockingScript: [Data: Set<OpalBase.Transaction.Output.Unspent>]
         var utxosByOutpoint: [Outpoint: OpalBase.Transaction.Output.Unspent]
+        var disputedOutputs: [Outpoint: OpalBase.Address] = [:]
         package var reservedUTXOs: Set<OpalBase.Transaction.Output.Unspent>
         
         package init() {
@@ -92,7 +93,7 @@ extension _OpalBase.Address.Book {
             tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy,
             excluding claimedOutpoints: Set<Outpoint>
         ) throws {
-            guard containsExact(utxos, tokenSelectionPolicy: tokenSelectionPolicy) else {
+            guard containsEligibleInputs(utxos, tokenSelectionPolicy: tokenSelectionPolicy) else {
                 throw OpalBase.Address.Book.Error.utxoNotFound
             }
             
@@ -121,12 +122,16 @@ extension _OpalBase.Address.Book {
             utxos.allSatisfy(containsExact)
         }
 
-        func containsExact(
+        func isDisputed(_ utxo: OpalBase.Transaction.Output.Unspent) -> Bool {
+            disputedOutputs[Outpoint(utxo)] != nil
+        }
+
+        func containsEligibleInputs(
             _ utxos: Set<OpalBase.Transaction.Output.Unspent>,
             tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy
         ) -> Bool {
             utxos.allSatisfy { utxo in
-                guard containsExact(utxo) else {
+                guard containsExact(utxo), !isDisputed(utxo) else {
                     return false
                 }
 
