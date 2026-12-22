@@ -277,6 +277,109 @@ struct AccountChainRefreshValidator {
         print("Explicit deposit reads (older parent timeout: \(missingParent)): 41 history, 41 unspent, 4 raw")
     }
 
+    @Test("An unavailable required history retries once promptly and backs off on continued failure", arguments: [false, true])
+    func requiredHistoryTimeoutRetriesDeposit(repeatedTimeout: Bool) async throws {
+        typealias Monitor = OpalBase.Wallet.Fulcrum.Monitor
+        let fixture = try await Fixture()
+        let receiving = fixture.receiving.string
+        let client = WalletFulcrumReadinessAddressClient()
+        let (deposit, parent) = try fixture.makeDeposit()
+        let raw = RawReads(fixture.fundingBytes.merging([deposit.hash: deposit.raw, parent.hash: parent.raw]) { original, _ in original })
+        let retryDelay: Duration = repeatedTimeout ? .seconds(2) : .seconds(60)
+        let monitor = fixture.makeMonitor(client, transactionReader: .init(raw), retryDelay: retryDelay)
+        let observations = WalletFulcrumReadinessProbe<Monitor.Observation>()
+        let stream = await monitor.makeObservationStream(autoStart: false)
+        let collector = Task {
+            for try await observation in stream { await observations.append(observation) }
+        }
+        let firstRead = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        let immediateRetry = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        let delayedRetry = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        let urlTimeout = URLError(.timedOut)
+        let networkTimeout = OpalBase.Network.Error(reason: .timeout, message: "History timed out")
+        defer {
+            firstRead.fail(urlTimeout)
+            immediateRetry.fail(networkTimeout)
+            delayedRetry.fail(networkTimeout)
+            collector.cancel()
+        }
+
+        await monitor.start()
+        await client.setUnspentReplies([.value([fixture.funding.coin(at: 0)])], for: receiving)
+        await client.setHistoryReplies([.value([fixture.funding.history])], for: receiving)
+        for entry in await fixture.account.listTrackedEntries() {
+            await client.sendUpdate(entry.address.string, status: "initial")
+        }
+        let initialEvents = try await observations.wait("initial account hydrated") {
+            $0.contains { if case .state(.synchronized) = $0 { true } else { false } }
+        }
+        let initialQueries = await client.queries.snapshot()
+        let initial = try await fixture.account.makeChainStateSnapshot()
+        let beforeReceiving = WalletFulcrumReadinessAddressClient.Query.historyCount(receiving, in: initialQueries)
+        let coins = [fixture.funding.coin(at: 0), deposit.coin(at: 0)]
+        let history = [fixture.funding.history, deposit.history]
+        let laterReplies: [WalletFulcrumReadinessAddressClient.Reply<[OpalBase.Network.TransactionHistoryEntry]>] =
+            repeatedTimeout ? [.held(delayedRetry), .value(history)] : []
+        await client.setUnspentReplies(Array(repeating: .value(coins), count: 2 + laterReplies.count), for: receiving)
+        await client.setHistoryReplies([.held(firstRead), .held(immediateRetry)] + laterReplies, for: receiving)
+        await client.sendUpdate(receiving, status: "deposit")
+        _ = try await client.queries.wait("deposit history requested") {
+            WalletFulcrumReadinessAddressClient.Query.historyCount(receiving, in: $0) == beforeReceiving + 1
+        }
+        assertRetained(try await fixture.account.makeChainStateSnapshot(), initial: initial)
+        firstRead.fail(urlTimeout)
+        _ = try await client.queries.wait("history retried without another notification") {
+            WalletFulcrumReadinessAddressClient.Query.historyCount(receiving, in: $0) == beforeReceiving + 2
+        }
+        if repeatedTimeout {
+            let failedAt = ContinuousClock.now
+            immediateRetry.fail(networkTimeout)
+            _ = try await client.queries.wait("continued failure retries after backoff") {
+                WalletFulcrumReadinessAddressClient.Query.historyCount(receiving, in: $0) == beforeReceiving + 3
+            }
+            #expect(failedAt.duration(to: .now) >= retryDelay)
+            await client.sendUpdate(fixture.change.string, status: "unrelated")
+            let whilePending = try await observations.wait("unrelated hydration commits while deposit history is unavailable") {
+                $0.dropFirst(initialEvents.count).contains {
+                    if case .event(.utxosChanged(let changeSet)) = $0 { changeSet.address == fixture.change } else { false }
+                }
+            }
+            assertRetained(try await fixture.account.makeChainStateSnapshot(), initial: initial)
+            let states = whilePending.dropFirst(initialEvents.count).compactMap { observation -> Monitor.State? in
+                if case .state(let state) = observation { state } else { nil }
+            }
+            if case .failed(let failure) = states.last { #expect(failure.address == fixture.receiving) }
+            else { Issue.record("Unrelated hydration cleared the deposit failure") }
+            #expect(!states.contains { if case .synchronized = $0 { true } else { false } })
+
+            #expect(await raw.requests.isEmpty)
+            await client.sendUpdate(receiving, status: "replacement")
+            delayedRetry.fail(networkTimeout)
+        } else {
+            immediateRetry.succeed(history)
+        }
+
+        let recovered = try await observations.wait("affected attachment becomes ready") {
+            $0.dropFirst(initialEvents.count).contains { if case .state(.synchronized) = $0 { true } else { false } }
+        }
+        let reads = Self.readCounts(Array(await client.queries.snapshot().dropFirst(initialQueries.count)))
+        #expect(reads.history == (repeatedTimeout ? 5 : 2))
+        #expect(reads.unspent == reads.history)
+        let snapshot = try await fixture.account.makeChainStateSnapshot()
+        #expect(!snapshot.isStale)
+        #expect(snapshot.balance.uint64 == 40_000)
+        #expect(snapshot.addressBook.utxos.map(\.value).sorted() == [15_000, 25_000])
+        #expect(snapshot.history.count == 2)
+        #expect(Set(snapshot.history.map(\.transactionHash)) == [fixture.funding.hash, deposit.hash])
+        #expect(recovered.filter {
+            if case .event(.historyChanged(let changeSet)) = $0 {
+                changeSet.inserted.contains { $0.transactionHash == deposit.hash }
+            } else { false }
+        }.count == 1)
+        await monitor.stop()
+        try await collector.value
+    }
+
     @Test("Required history failure, cancellation and supersession preserve the restored view")
     func requiredHistoryFailureAndRecovery() async throws {
         let fixture = try await Fixture()
@@ -303,7 +406,7 @@ struct AccountChainRefreshValidator {
             for: fixture.receiving, dependencies: monitor.dependencies, mutationPermit: permit
         )
         #expect(failed.successfulPermit == nil)
-        #expect(failed.shouldRetry)
+        #expect(failed.retry == .delayed)
         assertRetained(try await fixture.account.makeChainStateSnapshot(), initial: initial)
 
         _ = await OpalBase.Wallet.Fulcrum.Monitor.handleAddressUpdate(
@@ -461,12 +564,13 @@ private struct Fixture {
         return (deposit, parent)
     }
 
-    func makeMonitor(_ client: any OpalBase.Network.AddressReadable, transactionReader: OpalBase.Network.TransactionReader)
+    func makeMonitor(_ client: any OpalBase.Network.AddressReadable, transactionReader: OpalBase.Network.TransactionReader,
+                     retryDelay: Duration = .seconds(2))
         -> OpalBase.Wallet.Fulcrum.Monitor {
         .init(account: account, addressReader: .init(client),
               blockHeaderReader: .init(WalletFulcrumReadinessHeaderClient()),
               transactionClient: .init(confirmations: TransactionConfirmationClientTestActor()),
-              transactionReader: transactionReader, monitorsBlockHeaders: false)
+              transactionReader: transactionReader, retryDelay: retryDelay, monitorsBlockHeaders: false)
     }
 }
 

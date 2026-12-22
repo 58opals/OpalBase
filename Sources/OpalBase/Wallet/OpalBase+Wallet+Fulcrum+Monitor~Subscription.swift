@@ -94,6 +94,11 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
         case retry(OpalBase.Network.AddressSubscriptionUpdate, UUID)
     }
 
+    enum AddressRetry {
+        case immediate
+        case delayed
+    }
+
     static func consumeSubscription(stream: AsyncThrowingStream<OpalBase.Network.AddressSubscriptionUpdate, any Swift.Error>,
                                     address: OpalBase.Address,
                                     dependencies: WorkerDependencies, subscriptionIdentifier: UUID) async throws {
@@ -111,11 +116,10 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
                 events.continuation.finish(throwing: error)
             }
         }
-        var retryTask: Task<Void, Never>?
-        var retryIdentifier: UUID?
+        var pendingRetry: (identifier: UUID, permit: OpalBase.Network.ChainRefreshMutationPermit, task: Task<Void, Never>?)?
         var lastSuccessfulHydration: (status: String?, permit: OpalBase.Network.ChainRefreshMutationPermit)?
         defer {
-            retryTask?.cancel()
+            pendingRetry?.task?.cancel()
             readerTask.cancel()
             events.continuation.finish()
         }
@@ -123,20 +127,25 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
             for try await event in events.stream {
                 try Task.checkCancellation()
                 let update: OpalBase.Network.AddressSubscriptionUpdate
+                let permit: OpalBase.Network.ChainRefreshMutationPermit
                 switch event {
-                case .notification(let value): update = value
-                case .retry(let value, let identifier):
-                    guard retryIdentifier == identifier else { continue }
+                case .notification(let value):
+                    guard value.address == address.string else { continue }
+                    let matchingPermit = lastSuccessfulHydration?.status == value.status ? lastSuccessfulHydration?.permit : nil
+                    guard let admitted = await dependencies.eventHub.prepareAddressUpdate(for: address,
+                        subscriptionIdentifier: subscriptionIdentifier, producerGeneration: value.connectionGeneration,
+                        matchingSuccessfulPermit: matchingPermit) else { continue }
                     update = value
+                    permit = admitted
+                case .retry(let value, let identifier):
+                    guard let pendingRetry, pendingRetry.identifier == identifier, pendingRetry.permit.isCurrent else { continue }
+                    update = value
+                    permit = pendingRetry.permit
                 }
-                guard update.address == address.string else { continue }
-                let matchingPermit = lastSuccessfulHydration?.status == update.status ? lastSuccessfulHydration?.permit : nil
-                guard let permit = await dependencies.eventHub.prepareAddressUpdate(for: address,
-                    subscriptionIdentifier: subscriptionIdentifier, producerGeneration: update.connectionGeneration,
-                    matchingSuccessfulPermit: matchingPermit) else { continue }
-                retryTask?.cancel()
-                retryTask = nil
-                retryIdentifier = nil
+                // Replacement notifications can supersede pending work during the same recovery.
+                let isRecovering = pendingRetry?.permit.isCurrent == true
+                pendingRetry?.task?.cancel()
+                pendingRetry = nil
                 let result = await handleAddressUpdate(for: address, dependencies: dependencies, mutationPermit: permit,
                     subscriptionIdentifier: subscriptionIdentifier)
                 if let successfulPermit = result.successfulPermit {
@@ -144,18 +153,21 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
                     continue
                 }
                 lastSuccessfulHydration = nil
-                guard result.shouldRetry, permit.isCurrent else { continue }
-                // Only failed hydration schedules a retry. A new notification replaces it;
-                // success, epoch invalidation, stream end, and task cancellation stop it.
+                guard let retry = result.retry, permit.isCurrent else { continue }
                 let identifier = UUID()
-                retryIdentifier = identifier
-                retryTask = Task {
+                if retry == .immediate, !isRecovering {
+                    pendingRetry = (identifier, permit, nil)
+                    events.continuation.yield(.retry(update, identifier))
+                    continue
+                }
+                let task = Task {
                     do {
                         try await Task.sleep(for: dependencies.retryDelay)
                         guard permit.isCurrent else { return }
                         events.continuation.yield(.retry(update, identifier))
                     } catch { }
                 }
+                pendingRetry = (identifier, permit, task)
             }
         } catch {
             if error.isCancellationError { throw error }
@@ -168,7 +180,7 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
     static func handleAddressUpdate(for address: OpalBase.Address,
                                     dependencies: WorkerDependencies,
                                     mutationPermit generation: OpalBase.Network.ChainRefreshMutationPermit,
-                                    subscriptionIdentifier: UUID? = nil) async -> (successfulPermit: OpalBase.Network.ChainRefreshMutationPermit?, shouldRetry: Bool) {
+                                    subscriptionIdentifier: UUID? = nil) async -> (successfulPermit: OpalBase.Network.ChainRefreshMutationPermit?, retry: AddressRetry?) {
         do {
             try await dependencies.account.refreshMonitoringAddressChainState(
                 for: address,
@@ -187,12 +199,26 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
             }
             await dependencies.eventHub.markAddressSynchronized(address, generation: generation,
                 subscriptionIdentifier: subscriptionIdentifier)
-            return (await dependencies.eventHub.isCurrent(generation) ? generation : nil, false)
+            return (await dependencies.eventHub.isCurrent(generation) ? generation : nil, nil)
         } catch {
-            guard await dependencies.eventHub.isCurrent(generation), !Task.isCancelled else { return (nil, false) }
+            guard await dependencies.eventHub.isCurrent(generation), !Task.isCancelled else { return (nil, nil) }
+            if isUnavailableHistoryRead(error) {
+                // Reconciliation needs this history even when it reads the whole account.
+                await publishFailure(address: address, error: error, eventHub: dependencies.eventHub, mutationPermit: generation)
+                return (nil, generation.isCurrent ? .immediate : nil)
+            }
             let recovered = await handleIncrementalFailure(for: address, error: error, dependencies: dependencies, mutationPermit: generation,
                 subscriptionIdentifier: subscriptionIdentifier)
-            return (nil, !recovered && generation.isCurrent)
+            return (nil, !recovered && generation.isCurrent ? .delayed : nil)
+        }
+    }
+
+    private static func isUnavailableHistoryRead(_ error: Swift.Error) -> Bool {
+        guard case OpalBase.Address.Book.Error.transactionHistoryRefreshFailed(_, let cause) = error else { return false }
+        if let urlError = cause as? URLError { return urlError.code == .timedOut }
+        switch (cause as? OpalBase.Network.Error)?.reason {
+        case .transport, .network, .server, .timeout: return true
+        default: return false
         }
     }
 

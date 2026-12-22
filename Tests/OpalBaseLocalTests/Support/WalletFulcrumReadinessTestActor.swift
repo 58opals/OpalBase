@@ -29,7 +29,11 @@ struct WalletFulcrumReadinessQueryGate<Value: Sendable>: Sendable {
     }
 
     func fail(_ message: String) {
-        continuation.finish(throwing: WalletFulcrumReadinessTestFailure.forced(message))
+        fail(WalletFulcrumReadinessTestFailure.forced(message))
+    }
+
+    func fail(_ error: any Swift.Error) {
+        continuation.finish(throwing: error)
     }
 }
 
