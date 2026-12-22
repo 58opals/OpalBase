@@ -7,17 +7,24 @@ extension _OpalBase.Account {
     public struct ChainStateSnapshot: Sendable {
         public let addressBook: Snapshot.AddressBook
         public let history: [OpalBase.Transaction.History.Record]
+        /// The value of the unspent outputs in this same snapshot.
         public let balance: OpalBase.Satoshi
+        /// A reconciliation is pending or failed. The snapshot retains previously committed data.
+        public let isStale: Bool
+        /// Records whose reconciliation did not resolve all previous outputs.
+        public let transactionsWithUnresolvedInputs: Set<OpalBase.Transaction.Hash>
     }
 
     public func makeChainStateSnapshot() async throws -> ChainStateSnapshot {
-        let state = try await addressBook.makeChainStateSnapshot()
-        return ChainStateSnapshot(addressBook: state.addressBook, history: state.history, balance: state.balance)
+        try await addressBook.makeChainStateSnapshot()
     }
 }
 
 extension _OpalBase.Address.Book {
-    func makeChainStateSnapshot() throws -> (addressBook: Snapshot, history: [OpalBase.Transaction.History.Record], balance: OpalBase.Satoshi) {
-        try (makeSnapshot(), transactionLog.listRecords(), calculateCachedTotalBalance())
+    func makeChainStateSnapshot() throws -> OpalBase.Account.ChainStateSnapshot {
+        try .init(addressBook: makeSnapshot(), history: transactionLog.listRecords(),
+                  balance: calculateTotalUnspentBalance(),
+                  isStale: needsFullChainReconciliation || !pendingChainAddresses.isEmpty,
+                  transactionsWithUnresolvedInputs: unresolvedChainTransactions)
     }
 }

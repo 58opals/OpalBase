@@ -62,7 +62,8 @@ extension _OpalBase.Address.Book {
         let newEntries = try makeEntries(
             for: usage,
             entryCount: entryCount,
-            isUsed: isUsed
+            isUsed: isUsed,
+            in: inventory
         )
         // Commit the whole derived batch before publishing can reenter the book.
         for newEntry in newEntries {
@@ -83,17 +84,19 @@ extension _OpalBase.Address.Book {
         let newEntries = try makeEntries(
             for: usage,
             entryCount: entryCount,
-            isUsed: isUsed
+            isUsed: isUsed,
+            in: inventory
         )
         for newEntry in newEntries {
             inventory.append(newEntry, usage: usage)
         }
     }
 
-    private func makeEntries(
+    func makeEntries(
         for usage: OpalBase.Key.DerivationPath.Usage,
         entryCount: Int,
-        isUsed: Bool
+        isUsed: Bool,
+        in inventory: Inventory
     ) throws -> [Entry] {
         guard entryCount > 0 else { return [] }
 

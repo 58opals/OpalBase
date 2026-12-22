@@ -20,6 +20,23 @@ extension _OpalBase.Address.Book {
             records[transactionHash]
         }
         
+        func transactionHashes(for scriptHash: String) -> Set<OpalBase.Transaction.Hash> {
+            transactionHashesByScriptHash[scriptHash] ?? []
+        }
+
+        func changes(since previous: Self) -> OpalBase.Transaction.History.ChangeSet {
+            var change = OpalBase.Transaction.History.ChangeSet()
+            for (hash, record) in records {
+                if let existing = previous.records[hash] {
+                    if existing != record { change.updated.append(record) }
+                } else {
+                    change.inserted.append(record)
+                }
+            }
+            change.removed = previous.records.keys.filter { records[$0] == nil }
+            return change
+        }
+
         mutating func replaceHistory(for scriptHash: String,
                                      entries: [OpalBase.Transaction.History.Entry],
                                      tokenDeltasByHash: [OpalBase.Transaction.Hash: OpalBase.Transaction.History.Record.TokenDelta],
@@ -157,7 +174,7 @@ extension _OpalBase.Address.Book {
     }
 }
 
-extension _OpalBase.Address.Book.TransactionLog: Sendable {}
+extension _OpalBase.Address.Book.TransactionLog: Sendable, Equatable {}
 
 extension _OpalBase.Address.Book {
     func listTransactionRecords() -> [OpalBase.Transaction.History.Record] {

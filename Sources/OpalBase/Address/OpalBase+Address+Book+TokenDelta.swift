@@ -65,6 +65,25 @@ extension _OpalBase.Address.Book {
         }
         let previousTransactionsByHash = Dictionary(uniqueKeysWithValues: previousTransactions)
         
+        let previousOutputs = try spendingInputs.map { input in
+            guard let previousTransaction = previousTransactionsByHash[input.previousTransactionHash] else {
+                throw OpalBase.Transaction.Error.transactionNotFound
+            }
+            let outputIndex = Int(input.previousTransactionOutputIndex)
+            guard previousTransaction.outputs.indices.contains(outputIndex) else {
+                throw Data.Error.indexOutOfRange
+            }
+            return previousTransaction.outputs[outputIndex]
+        }
+        return try makeTokenDelta(from: transaction, previousOutputs: previousOutputs,
+                                  walletScriptHashes: walletScriptHashes)
+    }
+
+    func makeTokenDelta(
+        from transaction: OpalBase.Transaction,
+        previousOutputs: [OpalBase.Transaction.Output],
+        walletScriptHashes: Set<String>
+    ) throws -> OpalBase.Transaction.History.Record.TokenDelta {
         var fungibleDeltas: [OpalBase.CashTokens.CategoryID: Int64] = .init()
         var nonFungibleAdditions: [OpalBase.CashTokens.TokenData] = .init()
         var nonFungibleRemovals: [OpalBase.CashTokens.TokenData] = .init()
@@ -81,15 +100,7 @@ extension _OpalBase.Address.Book {
             try addLockedBCHDelta(output.value, sign: 1, into: &lockedBCHDelta)
         }
         
-        for input in spendingInputs {
-            guard let previousTransaction = previousTransactionsByHash[input.previousTransactionHash] else {
-                throw OpalBase.Transaction.Error.transactionNotFound
-            }
-            let outputIndex = Int(input.previousTransactionOutputIndex)
-            guard previousTransaction.outputs.indices.contains(outputIndex) else {
-                throw Data.Error.indexOutOfRange
-            }
-            let previousOutput = previousTransaction.outputs[outputIndex]
+        for previousOutput in previousOutputs {
             let scriptHash = makeScriptHashHex(from: previousOutput.lockingScript)
             guard walletScriptHashes.contains(scriptHash) else { continue }
             guard let tokenData = previousOutput.tokenData else { continue }

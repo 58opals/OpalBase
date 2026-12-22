@@ -33,24 +33,38 @@ extension _OpalBase.Account {
         didRefreshUTXOs: @Sendable (UTXOChangeSet) async -> Void
     ) async throws {
         try await addressBook.chainRefreshCoordinator.performForAddress(address) {
-            try Task.checkCancellation()
-            guard mutationPermit.isCurrent else { throw CancellationError() }
-            let utxos = try await reader.fetchUnspentOutputs(for: address.string, tokenFilter: .include)
-            let history = try await self.addressBook.refreshTransactionHistory(for: address,
-                                                                               using: reader,
-                                                                               includeUnconfirmed: includeUnconfirmed,
-                                                                               transactionReader: transactionReader,
-                                                                               mutationPermit: mutationPermit)
+            let reconcile = {
+                try await self.addressBook.reconcileChainState(
+                    triggeredBy: address, using: reader, includeUnconfirmed: includeUnconfirmed,
+                    transactionReader: transactionReader, mutationPermit: mutationPermit
+                )
+            }
+            let (utxos, history): (UTXORefresh, OpalBase.Transaction.History.ChangeSet)
+            do {
+                (utxos, history) = try await reconcile()
+            } catch is OpalBase.Address.Book.ConcurrentChainUpdate {
+                // A related notification can commit during the reads. Retry from that committed state.
+                (utxos, history) = try await reconcile()
+            }
             try Task.checkCancellation()
             guard mutationPermit.isCurrent else { throw CancellationError() }
             await didRefreshHistory(history)
-            let changeSet = try await self.addressBook.applyMonitoringUTXOs(for: address,
-                                                                            with: utxos,
-                                                                            timestamp: .now,
-                                                                            mutationPermit: mutationPermit)
-            try Task.checkCancellation()
-            guard mutationPermit.isCurrent else { throw CancellationError() }
-            await didRefreshUTXOs(changeSet)
+            for change in utxos.changeSets where change.address == address ||
+                !change.inserted.isEmpty || !change.removed.isEmpty {
+                await didRefreshUTXOs(change)
+            }
+        }
+    }
+
+    /// Reconciles receiving and change history and unspent outputs in a single account update.
+    public func refreshChainState(
+        using reader: OpalBase.Network.AddressReader,
+        transactionReader: OpalBase.Network.TransactionReader? = nil
+    ) async throws -> (utxos: UTXORefresh, history: OpalBase.Transaction.History.ChangeSet) {
+        try await mapAddressBookError {
+            try await addressBook.chainRefreshCoordinator.performExclusively {
+                try await self.addressBook.reconcileChainState(using: reader, transactionReader: transactionReader)
+            }
         }
     }
 
@@ -62,13 +76,10 @@ extension _OpalBase.Account {
         didRefresh: @Sendable (UTXORefresh, OpalBase.Transaction.History.ChangeSet) async -> Void
     ) async throws {
         try await addressBook.chainRefreshCoordinator.performExclusively {
-            try Task.checkCancellation()
-            guard mutationPermit.isCurrent else { throw CancellationError() }
-            let utxos = try await self.addressBook.refreshUTXOSet(using: reader, mutationPermit: mutationPermit)
-            let history = try await self.addressBook.refreshTransactionHistory(using: reader,
-                                                                               includeUnconfirmed: includeUnconfirmed,
-                                                                               transactionReader: transactionReader,
-                                                                               mutationPermit: mutationPermit)
+            let (utxos, history) = try await self.addressBook.reconcileChainState(
+                using: reader, includeUnconfirmed: includeUnconfirmed,
+                transactionReader: transactionReader, mutationPermit: mutationPermit
+            )
             try Task.checkCancellation()
             guard mutationPermit.isCurrent else { throw CancellationError() }
             await didRefresh(utxos, history)

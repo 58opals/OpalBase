@@ -134,7 +134,7 @@ extension _OpalBase.Address.Book {
     }
 }
 
-private extension _OpalBase.Address.Book {
+extension _OpalBase.Address.Book {
     func fetchHistoryQueryResult(
         for address: OpalBase.Address,
         scriptHash: String,

@@ -196,19 +196,28 @@ struct WalletFulcrumMonitoringReadinessValidator {
         let account = try await AccountTestFixtures.makeAccount()
         let addresses = await account.listTrackedEntries().map(\.address)
         let address = try #require(await account.listEntries(for: .receiving).first?.address)
+        let transactionOutput = OpalBase.Transaction.Output(value: 654, lockingScript: address.lockingScript.data)
+        let raw = try OpalBase.Transaction(version: 2, inputs: [
+            .init(previousTransactionHash: AccountTestFixtures.makeHash(byte: 0),
+                  previousTransactionOutputIndex: .max, unlockingScript: Data([0x01, 0x02]))
+        ], outputs: [transactionOutput], lockTime: 0).encode()
+        let hash = OpalBase.Transaction.Hash(naturalOrder: OpalCryptoAdapter.hash256(raw))
+        let identifier = hash.reverseOrder.hexadecimalString
+        let output = OpalBase.Transaction.Output.Unspent(output: transactionOutput,
+            previousTransactionHash: hash, previousTransactionOutputIndex: 0)
+        let reader = OpalBase.Network.TransactionReader { requested in
+            guard requested == hash else { throw OpalBase.Transaction.Error.transactionNotFound }
+            return raw
+        }
         let client = WalletFulcrumReadinessAddressClient()
-        let monitor = makeMonitor(account, client: client)
+        let monitor = makeMonitor(account, client: client, transactionReader: reader)
         try await withObservations(monitor) { observations in
             await monitor.start()
             for address in addresses { await client.sendUpdate(address.string) }
             _ = try await observations.wait("initial scope hydrated") { Self.readyCount($0) > 0 }
             let heldHistory = WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
-            let hash = AccountTestFixtures.makeHash(byte: 0xc3)
-            let output = OpalBase.Transaction.Output.Unspent(value: 654,
-                lockingScript: address.lockingScript.data,
-                previousTransactionHash: hash, previousTransactionOutputIndex: 0)
             await client.setHistoryReplies([.held(heldHistory), .value([
-                AccountTestFixtures.makeHistoryEntry(hashByte: 0xc3, blockHeight: 200)
+                .init(transactionIdentifier: identifier, blockHeight: 200, fee: nil)
             ])], for: address.string)
             await client.setUnspentReplies([.value([output])], for: address.string)
             let manual = Task {
@@ -229,7 +238,7 @@ struct WalletFulcrumMonitoringReadinessValidator {
                 }
             }
             #expect(ReadinessQuery.unspentCount(address.string, in: await client.queries.snapshot()) == 1)
-            heldHistory.succeed([AccountTestFixtures.makeHistoryEntry(hashByte: 0xc3, blockHeight: 100)])
+            heldHistory.succeed([.init(transactionIdentifier: identifier, blockHeight: 100, fee: nil)])
             _ = try await manual.value
             _ = try await observations.wait("incremental hydration publishes its real UTXO commit") { values in
                 values.contains {
@@ -686,11 +695,13 @@ struct WalletFulcrumMonitoringReadinessValidator {
 
     private func makeMonitor(_ account: OpalBase.Account,
                              client: WalletFulcrumReadinessAddressClient,
+                             transactionReader: OpalBase.Network.TransactionReader? = nil,
                              header: WalletFulcrumReadinessHeaderClient = .init(),
                              retryDelay: Duration = .seconds(60),
                              connectionRecoveryStates: AsyncStream<OpalBase.Network.Fulcrum.Client.ConnectionRecoveryObservation>? = nil) -> ReadinessMonitor {
         ReadinessMonitor(account: account, addressReader: .init(client), blockHeaderReader: .init(header),
-            transactionClient: .init(confirmations: TransactionConfirmationClientTestActor()), retryDelay: retryDelay,
+            transactionClient: .init(confirmations: TransactionConfirmationClientTestActor()),
+            transactionReader: transactionReader, retryDelay: retryDelay,
             monitorsBlockHeaders: false, connectionRecoveryStates: connectionRecoveryStates)
     }
 

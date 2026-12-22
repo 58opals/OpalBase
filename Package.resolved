@@ -1,5 +1,5 @@
 {
-  "originHash" : "d3333b83cec2c0afcb5d2f387bc17f28056e8e03a5cb447dd416645e01579aaa",
+  "originHash" : "8db686e800b4ac5fc199a8b3334729836d5bac8bf8400b9bbafddd20ce511005",
   "pins" : [
     {
       "identity" : "opalcrypto",
@@ -22,7 +22,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/58opals/SwiftFulcrum.git",
       "state" : {
-        "revision" : "7ec5776d33d1ba782d308c37b8f4e22c7185d277"
+        "revision" : "ab544f8fbcffa9469836855624823bcc794fddfc"
       }
     }
   ],

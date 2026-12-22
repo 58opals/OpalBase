@@ -29,8 +29,9 @@ extension _OpalBase.Address.Book {
     
     func makeUTXOChangeSet(for address: OpalBase.Address,
                            with utxos: [OpalBase.Transaction.Output.Unspent],
-                           timestamp: Date = .now) throws -> OpalBase.Account.UTXOChangeSet {
-        guard contains(address: address) else { throw OpalBase.Address.Book.Error.addressNotFound }
+                           timestamp: Date = .now,
+                           inventory: Inventory? = nil) throws -> OpalBase.Account.UTXOChangeSet {
+        guard (inventory ?? self.inventory).contains(address: address) else { throw Error.addressNotFound }
 
         let lockingScript = address.lockingScript.data
         var seenOutpoints: Set<UTXORepository.Outpoint> = .init()

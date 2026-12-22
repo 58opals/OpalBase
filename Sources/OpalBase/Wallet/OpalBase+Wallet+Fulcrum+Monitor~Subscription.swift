@@ -184,9 +184,9 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
             } didRefreshUTXOs: { changeSet in
                 await dependencies.eventHub.publish(.utxosChanged(changeSet), mutationPermit: generation,
                     activeSubscription: subscriptionIdentifier.map { (address, $0) })
-                await dependencies.eventHub.markAddressSynchronized(address, generation: generation,
-                    subscriptionIdentifier: subscriptionIdentifier)
             }
+            await dependencies.eventHub.markAddressSynchronized(address, generation: generation,
+                subscriptionIdentifier: subscriptionIdentifier)
             return (await dependencies.eventHub.isCurrent(generation) ? generation : nil, false)
         } catch {
             guard await dependencies.eventHub.isCurrent(generation), !Task.isCancelled else { return (nil, false) }

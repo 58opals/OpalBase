@@ -156,6 +156,10 @@ extension _OpalBase.Address.Book {
             throw error
         }
 
+        restoredChainState = UUID()
+        pendingChainAddresses.removeAll()
+        needsFullChainReconciliation = false
+        unresolvedChainTransactions.removeAll()
         utxoStore.replace(with: Set(restoredUTXOs))
         confirmedAddressFrontier = nil
         finalizedBCHTransactions.removeAll()

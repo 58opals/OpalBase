@@ -30,6 +30,10 @@ extension _OpalBase.Address {
         package var inventory: Inventory
         package var utxoStore: UTXORepository
         var transactionLog: TransactionLog
+        var restoredChainState = UUID()
+        var pendingChainAddresses: Set<OpalBase.Address> = []
+        var needsFullChainReconciliation = false
+        var unresolvedChainTransactions: Set<OpalBase.Transaction.Hash> = []
         
         let gapLimit: Int
         

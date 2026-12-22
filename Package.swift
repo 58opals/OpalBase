@@ -15,7 +15,7 @@ let package = Package(
         .library(name: "OpalBase", targets: ["OpalBase"])
     ],
     dependencies: [
-        .package(url: "https://github.com/58opals/SwiftFulcrum.git", revision: "7ec5776d33d1ba782d308c37b8f4e22c7185d277"),
+        .package(url: "https://github.com/58opals/SwiftFulcrum.git", revision: "ab544f8fbcffa9469836855624823bcc794fddfc"),
         .package(url: "https://github.com/58opals/OpalCrypto.git", revision: "5b84144886f18439229e26beb28055450ee2cf48"),
         .package(url: "https://github.com/58opals/OpalDiagnostics.git", revision: "03ada9a30171fa9425a3cc4dc42b9c7bc051f50f")
     ],

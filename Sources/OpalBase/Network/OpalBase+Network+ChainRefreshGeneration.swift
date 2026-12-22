@@ -8,8 +8,9 @@ extension _OpalBase.Network {
     final class ChainRefreshGeneration: Sendable {
         private let current = Mutex<UInt64?>(0)
 
-        func makePermit() -> ChainRefreshMutationPermit {
-            current.withLock { ChainRefreshMutationPermit(owner: self, generation: $0) }
+        func makePermit(whileActive subscription: ChainRefreshGeneration? = nil) -> ChainRefreshMutationPermit {
+            current.withLock { ChainRefreshMutationPermit(owner: self, generation: $0,
+                subscription: subscription, subscriptionGeneration: subscription?.current.withLock { $0 }) }
         }
 
         func invalidate() {
@@ -36,10 +37,20 @@ extension _OpalBase.Network {
     struct ChainRefreshMutationPermit: Sendable {
         let owner: ChainRefreshGeneration
         let generation: UInt64?
-        var isCurrent: Bool { owner.isCurrent(generation) }
+        let subscription: ChainRefreshGeneration?
+        let subscriptionGeneration: UInt64?
+
+        var isCurrent: Bool {
+            owner.isCurrent(generation) && (subscription?.isCurrent(subscriptionGeneration) ?? true)
+        }
 
         func commit<Value>(_ mutation: () throws -> Value) throws -> Value {
-            try owner.commit(generation: generation, mutation: mutation)
+            try owner.commit(generation: generation) {
+                if let subscription {
+                    return try subscription.commit(generation: subscriptionGeneration, mutation: mutation)
+                }
+                return try mutation()
+            }
         }
     }
 }

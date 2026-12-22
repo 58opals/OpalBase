@@ -47,6 +47,7 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
         private struct AddressProgress {
             var isSubscribed = false
             var activeSubscriptionIdentifier: UUID?
+            var subscriptionGeneration: OpalBase.Network.ChainRefreshGeneration?
             var isSynchronized = false
             var failure: Failure?
         }
@@ -137,6 +138,8 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
                 progressByAddress[address, default: AddressProgress()].isSynchronized = false
             }
             progressByAddress[address, default: AddressProgress()].isSubscribed = true
+            progressByAddress[address, default: AddressProgress()].subscriptionGeneration?.finish()
+            progressByAddress[address, default: AddressProgress()].subscriptionGeneration = .init()
             progressByAddress[address, default: AddressProgress()].activeSubscriptionIdentifier = identifier
             publishStateIfChanged()
         }
@@ -148,6 +151,8 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
         func markSubscriptionEnded(for address: OpalBase.Address, identifier: UUID? = nil) {
             guard !isFinished else { return }
             if let identifier, !isActiveSubscription(for: address, identifier: identifier) { return }
+            progressByAddress[address]?.subscriptionGeneration?.finish()
+            progressByAddress[address]?.subscriptionGeneration = nil
             progressByAddress[address, default: AddressProgress()].activeSubscriptionIdentifier = nil
             progressByAddress[address, default: AddressProgress()].isSubscribed = false
             progressByAddress[address, default: AddressProgress()].isSynchronized = false
@@ -162,13 +167,9 @@ extension _OpalBase.Wallet.Fulcrum.Monitor {
             guard adoptSubscriptionGeneration(producerGeneration) else { return nil }
             if let matchingSuccessfulPermit, isCurrent(matchingSuccessfulPermit) { return nil }
             progressByAddress[address, default: AddressProgress()].isSubscribed = true
-            return beginAddressUpdate(for: address)
-        }
-
-        func beginAddressUpdate(for address: OpalBase.Address) -> OpalBase.Network.ChainRefreshMutationPermit {
             progressByAddress[address, default: AddressProgress()].isSynchronized = false
             publishStateIfChanged()
-            return generation.makePermit()
+            return generation.makePermit(whileActive: progressByAddress[address]?.subscriptionGeneration)
         }
 
         func makeMutationPermit() -> OpalBase.Network.ChainRefreshMutationPermit { generation.makePermit() }

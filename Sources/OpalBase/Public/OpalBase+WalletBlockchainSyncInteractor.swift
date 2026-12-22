@@ -40,6 +40,14 @@ public extension OpalBase {
             }
         }
 
+        /// Refreshes both address usages, transaction history and token-aware inventory together.
+        public func refreshChainState() async throws -> (
+            utxos: OpalBase.Account.UTXORefresh, history: OpalBase.Transaction.History.ChangeSet
+        ) {
+            try await account.refreshChainState(using: publicChain.addressReader,
+                                                transactionReader: publicChain.transactionReader)
+        }
+
         public func refreshUTXOSet(
             usage: OpalBase.Key.DerivationPath.Usage? = nil
         ) async throws -> OpalBase.Account.UTXORefresh {
