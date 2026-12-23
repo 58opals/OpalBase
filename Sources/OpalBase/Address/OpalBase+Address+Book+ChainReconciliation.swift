@@ -199,8 +199,7 @@ extension _OpalBase.Address.Book {
         guard originalAddresses == inventory.allEntries.map(\.address),
               originalUnresolved == unresolvedChainTransactions, originalRecords == transactionLog,
               originalCoins.count == utxoStore.utxosByOutpoint.count,
-              originalCoins.values.allSatisfy({ utxoStore.containsExact([$0]) }),
-              states.keys.allSatisfy({ latestChainEvidence[$0, default: 0] < read.sequence }) else {
+              originalCoins.values.allSatisfy({ utxoStore.containsExact([$0]) }) else {
             throw ConcurrentChainUpdate()
         }
 
@@ -249,6 +248,7 @@ extension _OpalBase.Address.Book {
             }
         }
 
+        let disputedAddresses = Set(utxoStore.disputedOutputs.values)
         for state in states.values {
             let history = state.history
             let change = try makeUTXOChangeSet(for: history.address, with: state.unspent,
@@ -287,11 +287,18 @@ extension _OpalBase.Address.Book {
             }
 
             let entries = includeUnconfirmed ? history.entries : history.entries.filter { $0.height > 0 }
-            if Set(entries.map(\.transactionHash)) != previousHashes || entries.contains(where: { entry in
+            let replacesHistory = Set(entries.map(\.transactionHash)) != previousHashes || entries.contains { entry in
                 guard let record = originalRecords.loadRecord(for: entry.transactionHash) else { return true }
                 return record.chainMetadata.height != entry.height || record.chainMetadata.fee != entry.fee ||
                     tokenDeltas[entry.transactionHash].map { $0 != record.tokenDelta } == true
-            }) {
+            }
+            // An unchanged reply can overlap newer coverage unless it would clear a dispute.
+            if latestChainEvidence[history.address, default: 0] > read.sequence,
+               replacesHistory || !change.inserted.isEmpty || !change.removed.isEmpty ||
+                disputedAddresses.contains(history.address) {
+                throw ConcurrentChainUpdate()
+            }
+            if replacesHistory {
                 _ = nextHistory.replaceHistory(for: history.scriptHash, entries: entries,
                                                tokenDeltasByHash: tokenDeltas, timestamp: timestamp)
             }
@@ -318,7 +325,9 @@ extension _OpalBase.Address.Book {
             inventory = nextInventory
             utxoStore = nextCoins
             transactionLog = nextHistory
-            for address in states.keys { latestChainEvidence[address] = read.sequence }
+            for address in states.keys {
+                latestChainEvidence[address] = max(latestChainEvidence[address, default: 0], read.sequence)
+            }
             pendingChainAddresses.subtract(states.keys)
             if readAllAddresses { needsFullChainReconciliation = false }
             unresolvedChainTransactions = unresolved

@@ -257,6 +257,60 @@ struct AccountChainRefreshValidator {
         await monitor.stop()
     }
 
+    @Test("Initial hydration without a transaction reader tolerates overlapping empty addresses")
+    func overlappingInitialHydration() async throws {
+        typealias Monitor = OpalBase.Wallet.Fulcrum.Monitor
+        let account = try await AccountReadOnlyRuntimeValidator.makeReadOnlyAccount(from: AccountTestFixtures.makeAccount())
+        let receiving = try await account.selectNextDerivedAddress(for: .receiving).address
+        let emptyAddresses = await account.listTrackedEntries().map(\.address).filter { $0 != receiving }.prefix(2)
+        let mined = AccountTestFixtures.makeHistoryEntry(hashByte: 1, blockHeight: 10)
+        let client = WalletFulcrumReadinessAddressClient()
+        let monitor = Monitor(account: account, addressReader: .init(client),
+                              blockHeaderReader: .init(WalletFulcrumReadinessHeaderClient()),
+                              transactionClient: .init(confirmations: TransactionConfirmationClientTestActor()),
+                              monitorsBlockHeaders: false)
+        let stream = await monitor.makeObservationStream(autoStart: false)
+        let permit = await monitor.eventHub.makeMutationPermit()
+        let gates = emptyAddresses.map { _ in
+            WalletFulcrumReadinessQueryGate<[OpalBase.Network.TransactionHistoryEntry]>()
+        }
+        await client.setHistoryReplies(gates.map { .held($0) } + [.value([mined])], for: receiving.string)
+
+        // The fallback reads every address. Finish a newer empty hydration during each attempted sweep.
+        let overlapping = Task {
+            for (attempt, pair) in zip(emptyAddresses, gates).enumerated() {
+                let (address, history) = pair
+                _ = try await client.queries.wait("Receiving history read is held") {
+                    WalletFulcrumReadinessAddressClient.Query.historyCount(receiving.string, in: $0) == attempt + 1
+                }
+                let result = await Monitor.handleAddressUpdate(
+                    for: address, dependencies: monitor.dependencies, mutationPermit: permit
+                )
+                #expect(result.successfulPermit != nil)
+                history.succeed([mined])
+            }
+        }
+        defer {
+            for gate in gates { gate.fail("Initial hydration test cleanup") }
+            overlapping.cancel()
+        }
+        let initial = try await walletFulcrumReadinessBounded("Receiving address hydration finishes") {
+            await Monitor.handleAddressUpdate(for: receiving, dependencies: monitor.dependencies, mutationPermit: permit)
+        }
+        overlapping.cancel()
+        _ = await overlapping.result
+        #expect(initial.successfulPermit != nil)
+        let snapshot = try await account.makeChainStateSnapshot()
+        #expect(snapshot.history.map(\.transactionHash) == [AccountTestFixtures.makeHash(byte: 1)])
+        #expect(snapshot.balance.uint64 == 0)
+        await monitor.stop()
+        for try await observation in stream {
+            if case .event(.encounteredFailure(let failure)) = observation {
+                Issue.record("Initial hydration published a failure: \(failure.message)")
+            }
+        }
+    }
+
     @Test("Missing historical input detail has the same read cost as a complete deposit", arguments: [false, true])
     func repeatedDeposit(missingParent: Bool) async throws {
         let fixture = try await Fixture()
