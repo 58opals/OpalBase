@@ -290,32 +290,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores relative URI values")
     func metadataExtractionIgnoresRelativeURIValues() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Relative URI Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "REL",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "icon.png",
-                            "web": "/token",
-                            "registry": "registry.json"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Relative URI Token",
+                category: category,
+                symbol: "REL",
+                uris: [
+                    "icon": "icon.png",
+                    "web": "/token",
+                    "registry": "registry.json"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -325,32 +314,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores unsafe URI schemes")
     func metadataExtractionIgnoresUnsafeURISchemes() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Unsafe URI Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "UNSAFE",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "http://example.com/icon.png",
-                            "web": "javascript:alert(1)",
-                            "registry": "file:///tmp/registry.json"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Unsafe URI Token",
+                category: category,
+                symbol: "UNSAFE",
+                uris: [
+                    "icon": "http://example.com/icon.png",
+                    "web": "javascript:alert(1)",
+                    "registry": "file:///tmp/registry.json"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -360,32 +338,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores hostless HTTPS URI values")
     func metadataExtractionIgnoresHostlessHTTPSURIValues() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Hostless URI Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "HOSTLESS",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "https:///icon.png",
-                            "web": "https:///token",
-                            "registry": "https:///registry.json"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Hostless URI Token",
+                category: category,
+                symbol: "HOSTLESS",
+                uris: [
+                    "icon": "https:///icon.png",
+                    "web": "https:///token",
+                    "registry": "https:///registry.json"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -395,32 +362,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores URI values with embedded credentials")
     func metadataExtractionIgnoresURIValuesWithEmbeddedCredentials() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Credential URI Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "CRED",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "https://user:secret@example.com/icon.png",
-                            "web": "https://user@example.com/token",
-                            "registry": "ipfs://user@bafybeigdyrzt/registry.json"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Credential URI Token",
+                category: category,
+                symbol: "CRED",
+                uris: [
+                    "icon": "https://user:secret@example.com/icon.png",
+                    "web": "https://user@example.com/token",
+                    "registry": "ipfs://user@bafybeigdyrzt/registry.json"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -430,32 +386,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores URI values with malformed hosts")
     func metadataExtractionIgnoresURIValuesWithMalformedHosts() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Malformed Host Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "BADHOST",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "https://bad_host.example/icon.png",
-                            "web": "https://-leading.example/token",
-                            "registry": "ipfs://trailing-.example/registry.json"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Malformed Host Token",
+                category: category,
+                symbol: "BADHOST",
+                uris: [
+                    "icon": "https://bad_host.example/icon.png",
+                    "web": "https://-leading.example/token",
+                    "registry": "ipfs://trailing-.example/registry.json"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -465,32 +410,21 @@ struct BitcoinCashMetadataRegistryValidator {
     @Test("metadata extraction ignores empty IPFS URI values")
     func metadataExtractionIgnoresEmptyInterPlanetaryFileSystemURIValues() throws {
         let registries = BitcoinCashMetadataRegistryTestClient.makeRegistries()
-        let registry = OpalBase.CashTokens.BCMR.Client.Registry(
-            version: "1",
-            registryIdentity: nil,
-            identities: [
-                "example.identity": [
-                    "2024-01-01T00:00:00Z": .init(
-                        name: "Empty IPFS URI Token",
-                        description: nil,
-                        token: .init(
-                            category: BitcoinCashMetadataRegistryTestData.categoryHexadecimal,
-                            symbol: "EMPTYIPFS",
-                            decimals: 2
-                        ),
-                        uris: [
-                            "icon": "ipfs:",
-                            "web": "ipfs://",
-                            "registry": "ipfs://?version=1"
-                        ]
-                    )
+        let category = try BitcoinCashMetadataRegistryTestData.categoryIdentifier
+        let registry = makeRegistry(snapshots: [
+            "2024-01-01T00:00:00Z": makeIdentitySnapshot(
+                name: "Empty IPFS URI Token",
+                category: category,
+                symbol: "EMPTYIPFS",
+                uris: [
+                    "icon": "ipfs:",
+                    "web": "ipfs://",
+                    "registry": "ipfs://?version=1"
                 ]
-            ]
-        )
+            )
+        ])
 
-        let metadata = try #require(
-            registries.extractTokenMetadata(from: registry)[try BitcoinCashMetadataRegistryTestData.categoryIdentifier]
-        )
+        let metadata = try #require(registries.extractTokenMetadata(from: registry)[category])
 
         #expect(metadata.iconURL == nil)
         #expect(metadata.webURL == nil)
@@ -1942,7 +1876,8 @@ struct BitcoinCashMetadataRegistryValidator {
         migrated: String? = nil,
         category: OpalBase.CashTokens.CategoryID,
         symbol: String,
-        decimals: Int = 2
+        decimals: Int = 2,
+        uris: [String: String]? = nil
     ) -> OpalBase.CashTokens.BCMR.Client.IdentitySnapshot {
         .init(
             name: name,
@@ -1953,7 +1888,7 @@ struct BitcoinCashMetadataRegistryValidator {
                 symbol: symbol,
                 decimals: decimals
             ),
-            uris: nil
+            uris: uris
         )
     }
 
