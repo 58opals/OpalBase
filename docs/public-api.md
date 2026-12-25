@@ -117,6 +117,19 @@ User-triggered money-movement lane. Its initializer label is `privateAccount` be
 
 Typical tasks: prepare BCH spends, prepare external-review unsigned BCH spends, prepare token spends, prepare token genesis, prepare token mint, and prepare token commitment mutation.
 
+### BCH spend fee estimate
+
+Use the current `Account.Payment` and the account's filtered `[Account.Snapshot.AddressBook.UTXO]` to price a payment while it is being edited.
+
+```swift
+let fee = try OpalBase.Account.estimateSpendFee(payment, spendableUTXOs: spendableUTXOs)
+let feeInSatoshis = fee?.uint64
+```
+
+Provide only the account's spendable candidates, omitting reserved, claimed, and disputed outputs. A full account snapshot can include those outputs. The estimate excludes token-bearing UTXOs, uses the payment's selection strategy and fee settings, and includes any permitted dust donation. A `nil` result means the supplied candidates cannot fund the payment under those rules, including when there is too little for the fee or viable change. Invalid or unsupported payments and snapshots throw. Pass the same `feePolicy` you use for preparation and use a side-effect-free callback if the policy has a custom estimator.
+
+The estimate uses the supplied candidates and standard wallet P2PKH change and Schnorr sizing. Changes in live UTXO availability or fee recommendations can affect the result. Estimate calculation requires no account instance or network access. Use `prepareSpend` and `review(network:)` for the fee and change to approve.
+
 ### Two-account CashToken transfers
 
 When a token-owning account and a BCH funding account differ, prepare through their common `OpalBase.Wallet` so both indices are resolved within one wallet:

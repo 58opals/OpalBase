@@ -69,6 +69,7 @@ extension _OpalBase.Address.Book.CoinSelection {
     
     struct Evaluation {
         let excess: UInt64
+        let fee: UInt64
     }
     
     enum Templates {
@@ -103,12 +104,12 @@ extension _OpalBase.Address.Book.CoinSelection {
         if total >= requiredWithoutChange {
             let excess = total - requiredWithoutChange
             if excess == 0 {
-                return Evaluation(excess: excess)
+                return Evaluation(excess: excess, fee: feeWithoutChange)
             }
             if configuration.shouldAllowDustDonation,
                changeOutputTemplate?.tokenData == nil,
                excess < changeDustThreshold {
-                return Evaluation(excess: excess)
+                return Evaluation(excess: excess, fee: total - targetAmount)
             }
         }
 
@@ -127,6 +128,6 @@ extension _OpalBase.Address.Book.CoinSelection {
         let change = total - requiredWithChange
         guard change >= changeDustThreshold else { return nil }
         
-        return Evaluation(excess: change)
+        return Evaluation(excess: change, fee: feeWithChange)
     }
 }

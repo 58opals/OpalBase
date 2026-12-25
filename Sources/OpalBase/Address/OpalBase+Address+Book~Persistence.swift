@@ -129,10 +129,11 @@ extension _OpalBase.Address.Book {
         let restoredEntryReferences = try makeRestoredEntryReferences(
             from: entrySnapshots
         )
-        let restoredUTXOs = try makeRestoredUTXOs(
-            from: snapshot.utxos,
-            restoredEntryLockingScripts: restoredEntryReferences.lockingScripts
-        )
+        let restoredUTXOs = try Self.makeSnapshotUTXOs(from: snapshot.utxos) { lockingScript in
+            guard restoredEntryReferences.lockingScripts.contains(lockingScript) else {
+                throw OpalBase.Address.Book.Error.invalidSnapshotUTXOLockingScript(lockingScript)
+            }
+        }
         let restoredTransactions = try makeRestoredTransactionRecords(
             from: snapshot.transactions,
             restoredEntryScriptHashes: restoredEntryReferences.scriptHashes
@@ -254,15 +255,13 @@ extension _OpalBase.Address.Book {
         return (lockingScripts, scriptHashes)
     }
 
-    private func makeRestoredUTXOs(
+    static func makeSnapshotUTXOs(
         from snapshots: [Snapshot.UTXO],
-        restoredEntryLockingScripts: Set<Data>
+        validateLockingScript: (Data) throws -> Void
     ) throws -> [OpalBase.Transaction.Output.Unspent] {
-        var restoredUTXOs: [OpalBase.Transaction.Output.Unspent] = .init()
-        restoredUTXOs.reserveCapacity(snapshots.count)
         var seenOutpoints: Set<UTXORepository.Outpoint> = .init()
 
-        for snapshot in snapshots {
+        return try snapshots.map { snapshot in
             do {
                 _ = try OpalBase.Satoshi(snapshot.value)
             } catch {
@@ -274,9 +273,7 @@ extension _OpalBase.Address.Book {
             let tokenData = try snapshot.makeTokenData()
             let transactionHashData = try makeSnapshotTransactionHashData(from: snapshot.transactionHash)
             let lockingScript = try makeSnapshotUTXOLockingScriptData(from: snapshot.lockingScript)
-            guard restoredEntryLockingScripts.contains(lockingScript) else {
-                throw OpalBase.Address.Book.Error.invalidSnapshotUTXOLockingScript(lockingScript)
-            }
+            try validateLockingScript(lockingScript)
             let transactionHash = OpalBase.Transaction.Hash(naturalOrder: transactionHashData)
             let utxo = OpalBase.Transaction.Output.Unspent(
                 value: snapshot.value,
@@ -292,10 +289,8 @@ extension _OpalBase.Address.Book {
                     outputIndex: snapshot.outputIndex
                 )
             }
-            restoredUTXOs.append(utxo)
+            return utxo
         }
-
-        return restoredUTXOs
     }
 
     private func makeRestoredTransactionRecords(
@@ -304,7 +299,7 @@ extension _OpalBase.Address.Book {
     ) throws -> [OpalBase.Transaction.History.Record] {
         var seenTransactionHashes: Set<OpalBase.Transaction.Hash> = .init()
         return try snapshots.map { transaction in
-            let hashData = try makeSnapshotTransactionHashData(from: transaction.transactionHash)
+            let hashData = try Self.makeSnapshotTransactionHashData(from: transaction.transactionHash)
             let hash = OpalBase.Transaction.Hash(naturalOrder: hashData)
             guard seenTransactionHashes.insert(hash).inserted else {
                 throw OpalBase.Address.Book.Error.invalidSnapshotDuplicateTransaction(hash)
@@ -388,7 +383,7 @@ extension _OpalBase.Address.Book {
         }
     }
 
-    private func makeSnapshotTransactionHashData(from transactionHash: String) throws -> Data {
+    private static func makeSnapshotTransactionHashData(from transactionHash: String) throws -> Data {
         try makeFixedSizeSnapshotHashData(
             from: transactionHash,
             invalidHexadecimalError: OpalBase.Address.Book.Error.invalidSnapshotTransactionHash(transactionHash),
@@ -401,7 +396,7 @@ extension _OpalBase.Address.Book {
         )
     }
 
-    private func makeSnapshotUTXOLockingScriptData(from lockingScript: String) throws -> Data {
+    private static func makeSnapshotUTXOLockingScriptData(from lockingScript: String) throws -> Data {
         guard !hasHexadecimalPrefix(lockingScript) else {
             throw OpalBase.Address.Book.Error.invalidSnapshotUTXOLockingScriptHex(lockingScript)
         }
@@ -412,7 +407,7 @@ extension _OpalBase.Address.Book {
     }
 
     private func makeSnapshotMerkleProofHashData(from hash: String) throws -> Data {
-        try makeFixedSizeSnapshotHashData(
+        try Self.makeFixedSizeSnapshotHashData(
             from: hash,
             invalidHexadecimalError: OpalBase.Address.Book.Error.invalidSnapshotMerkleProofHash(hash),
             invalidLengthError: { actualByteCount in
@@ -452,7 +447,7 @@ extension _OpalBase.Address.Book {
         }
     }
 
-    private func hasHexadecimalPrefix(_ value: String) -> Bool {
+    private static func hasHexadecimalPrefix(_ value: String) -> Bool {
         value.hasPrefix("0x") || value.hasPrefix("0X")
     }
 
@@ -512,7 +507,7 @@ extension _OpalBase.Address.Book {
     }
 
     private func makeSnapshotScriptHashData(from scriptHash: String) throws -> Data {
-        try makeFixedSizeSnapshotHashData(
+        try Self.makeFixedSizeSnapshotHashData(
             from: scriptHash,
             invalidHexadecimalError: OpalBase.Address.Book.Error.invalidSnapshotScriptHash(scriptHash),
             invalidLengthError: { actualByteCount in
@@ -524,7 +519,7 @@ extension _OpalBase.Address.Book {
         )
     }
 
-    private func makeFixedSizeSnapshotHashData(
+    private static func makeFixedSizeSnapshotHashData(
         from hexadecimalString: String,
         invalidHexadecimalError: @autoclosure () -> Swift.Error,
         invalidLengthError: (Int) -> Swift.Error

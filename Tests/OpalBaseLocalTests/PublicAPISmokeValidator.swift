@@ -341,6 +341,131 @@ struct PublicAPISmokeValidator {
         #expect((await wallet.makeTokenMetadataSnapshot()).byCategory.keys.contains(category.hexForDisplay))
     }
 
+    @Test("BCH spend fee estimates match normal spend review")
+    func spendFeeEstimateMatchesReview() async throws {
+        let wallet = try OpalBase.Wallet(mnemonic: makeSmokeMnemonic())
+        try await wallet.addAccount(unhardenedIndex: 0)
+        let account = try await wallet.fetchAccount(at: 0)
+        let receiving = try await account.selectNextDerivedAddress(for: .receiving)
+        let category = try OpalBase.CashTokens.CategoryID(transactionOrderData: Data(repeating: 3, count: 32))
+        let inputs: [OpalBase.Transaction.Output.Unspent] = [
+            .init(output: .init(value: 4_000, address: receiving.address),
+                  previousTransactionHash: .init(naturalOrder: Data(repeating: 1, count: 32)),
+                  previousTransactionOutputIndex: 0),
+            .init(output: .init(value: 3_000, address: receiving.address),
+                  previousTransactionHash: .init(naturalOrder: Data(repeating: 2, count: 32)),
+                  previousTransactionOutputIndex: 0),
+            .init(output: .init(value: 50_000, address: receiving.address,
+                                tokenData: .init(category: category, amount: 1, nft: nil)),
+                  previousTransactionHash: .init(naturalOrder: Data(repeating: 3, count: 32)),
+                  previousTransactionOutputIndex: 0)
+        ]
+        _ = try await account.refreshUTXOSet(
+            using: makeSmokeAddressReader(unspentOutputsByAddress: [receiving.address.string: inputs]),
+            usage: .receiving
+        )
+        let recipient = try OpalBase.Address("bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a")
+        let snapshot = await account.makeSnapshot().addressBook
+        try #require(snapshot.utxos.count == inputs.count)
+
+        let cases: [(amount: UInt64, feeRate: UInt64?, strategy: OpalBase.Account.CoinSelectionStrategy,
+                     donate: Bool, fee: UInt64, inputCount: Int, hasChange: Bool)] = [
+            (3_815, nil, .greedyLargestFirst, false, 185, 1, false),
+            (2_500, nil, .greedyLargestFirst, false, 219, 1, true),
+            (6_674, nil, .greedyLargestFirst, false, 326, 2, false),
+            (5_000, 2, .sweepAll, false, 720, 2, true),
+            (3_775, nil, .greedyLargestFirst, true, 225, 1, false),
+            (2_815, nil, .branchAndBound, false, 185, 1, false)
+        ]
+        for example in cases {
+            let payment = OpalBase.Account.Payment(
+                recipients: [.init(address: recipient, amount: try .init(example.amount))],
+                feeOverride: example.feeRate.map { .init(explicitFeeRate: $0) },
+                coinSelection: example.strategy,
+                shouldAllowDustDonation: example.donate
+            )
+            let before = await account.makeSnapshot().addressBook
+            let estimate = try OpalBase.Account.estimateSpendFee(payment, spendableUTXOs: snapshot.utxos)
+            let fee = try #require(estimate)
+            let after = await account.makeSnapshot().addressBook
+            #expect(before.changeEntries == after.changeEntries)
+            #expect(before.receivingEntries == after.receivingEntries)
+            #expect(Set(before.utxos) == Set(after.utxos))
+            #expect(fee.uint64 == example.fee, "Payment of \(example.amount) satoshis")
+
+            let plan = try await account.prepareSpend(payment)
+            let review = try await plan.review(network: .mainnet)
+            #expect(fee == review.fee, "Payment of \(example.amount) satoshis")
+            #expect(review.inputs.count == example.inputCount)
+            #expect(review.inputs.allSatisfy { $0.tokenData == nil })
+            #expect((review.change != nil) == example.hasChange)
+            try await plan.cancelReservation()
+        }
+    }
+
+    @Test("BCH spend fee estimates distinguish unfundable payments from invalid requests")
+    func spendFeeEstimateDistinguishesUnfundablePayments() throws {
+        let recipient = try OpalBase.Address("bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a")
+        let payment = OpalBase.Account.Payment(recipients: [.init(address: recipient, amount: try .init(1_000))])
+        let dustPayment = OpalBase.Account.Payment(recipients: [.init(address: recipient, amount: try .init(1))])
+        let tokenInputPayment = OpalBase.Account.Payment(recipients: payment.recipients, tokenInputPolicy: .allowTokenUTXOs)
+        let lockingScript = "76a914" + String(repeating: "00", count: 20) + "88ac"
+        let bch = OpalBase.Account.Snapshot.AddressBook.UTXO(
+            value: 1_000, lockingScript: lockingScript,
+            tokenCategory: nil, tokenAmount: nil, nftCapability: nil, nftCommitment: nil,
+            transactionHash: String(repeating: "01", count: 32), outputIndex: 0
+        )
+        let token = OpalBase.Account.Snapshot.AddressBook.UTXO(
+            value: 50_000, lockingScript: lockingScript,
+            tokenCategory: String(repeating: "03", count: 32), tokenAmount: 1, nftCapability: nil, nftCommitment: nil,
+            transactionHash: String(repeating: "02", count: 32), outputIndex: 0
+        )
+        let malformed = OpalBase.Account.Snapshot.AddressBook.UTXO(
+            value: 50_000, lockingScript: lockingScript,
+            tokenCategory: nil, tokenAmount: nil, nftCapability: nil, nftCommitment: nil,
+            transactionHash: "00", outputIndex: 0
+        )
+
+        #expect(throws: OpalBase.Account.Error.paymentHasNoRecipients) {
+            try OpalBase.Account.estimateSpendFee(.init(recipients: []), spendableUTXOs: [bch])
+        }
+        #expect(throws: OpalBase.Account.Error.paymentCannotSpendTokenUTXOs) {
+            try OpalBase.Account.estimateSpendFee(tokenInputPayment, spendableUTXOs: [bch])
+        }
+        let tokenPayment = OpalBase.Account.Payment(
+            recipients: [.init(address: recipient, amount: try .init(1_000), tokenData: try token.makeTokenData())]
+        )
+        #expect(throws: OpalBase.Account.Error.paymentDoesNotSupportTokensUseTokenTransfer) {
+            try OpalBase.Account.estimateSpendFee(tokenPayment, spendableUTXOs: [bch])
+        }
+        #expect(throws: OpalBase.Account.Error.coinSelectionFailed(OpalBase.Transaction.Error.outputValueIsLessThanTheDustLimit)) {
+            try OpalBase.Account.estimateSpendFee(dustPayment, spendableUTXOs: [bch])
+        }
+        let strategies: [OpalBase.Account.CoinSelectionStrategy] = [.greedyLargestFirst, .branchAndBound, .sweepAll]
+        // Both amounts fit the BCH balance. One is short on fees and the other leaves dust change.
+        let unfundableAmounts: [UInt64] = [950, 700]
+        for strategy in strategies {
+            for amount in unfundableAmounts {
+                let unfundable = OpalBase.Account.Payment(
+                    recipients: [.init(address: recipient, amount: try .init(amount))],
+                    coinSelection: strategy
+                )
+                #expect(try OpalBase.Account.estimateSpendFee(unfundable, spendableUTXOs: [bch]) == nil)
+            }
+        }
+        #expect(try OpalBase.Account.estimateSpendFee(payment, spendableUTXOs: [token]) == nil)
+
+        for utxos in [[bch, bch], [malformed]] {
+            let error = try #require(throws: OpalBase.Account.Error.self) {
+                try OpalBase.Account.estimateSpendFee(payment, spendableUTXOs: utxos)
+            }
+            guard case .coinSelectionFailed = error else {
+                Issue.record("Expected coin selection failure, got \(error)")
+                continue
+            }
+        }
+    }
+
     @Test("cash token transaction review facades compose from public API")
     func cashTokenTransactionReviewFacadesComposeFromPublicAPI() async throws {
         let wallet = try OpalBase.Wallet(mnemonic: makeSmokeMnemonic())

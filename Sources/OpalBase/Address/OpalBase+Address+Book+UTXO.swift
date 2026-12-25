@@ -12,21 +12,35 @@ extension _OpalBase.Address.Book {
                                configuration: configuration)
     }
     
-    private func selectUTXOs(targetAmount: OpalBase.Satoshi,
-                             feePerByte: UInt64,
-                             configuration: CoinSelection.Configuration) throws -> [OpalBase.Transaction.Output.Unspent] {
-        let sortedUTXOs = sortSpendableUTXOs(by: compareCoinSelectionOrder,
-                                             tokenSelectionPolicy: configuration.tokenSelectionPolicy)
-        let minimumRelayFeeRate = OpalBase.Transaction.minimumRelayFeeRate
+    func selectUTXOs(targetAmount: OpalBase.Satoshi,
+                     feePerByte: UInt64,
+                     configuration: CoinSelection.Configuration) throws -> [OpalBase.Transaction.Output.Unspent] {
+        try Self.selectUTXOs(from: utxoStore.spendableUTXOs(excluding: claimedOutpoints),
+                             targetAmount: targetAmount,
+                             feePerByte: feePerByte,
+                             configuration: configuration)
+    }
+
+    static func selectUTXOs(
+        from spendableUTXOs: some Sequence<OpalBase.Transaction.Output.Unspent>,
+        targetAmount: OpalBase.Satoshi,
+        feePerByte: UInt64,
+        configuration: CoinSelection.Configuration
+    ) throws -> [OpalBase.Transaction.Output.Unspent] {
+        let sortedUTXOs = sortSpendableUTXOs(
+            from: spendableUTXOs,
+            by: compareCoinSelectionOrder,
+            tokenSelectionPolicy: configuration.tokenSelectionPolicy
+        )
         let selector = CoinSelector(utxos: sortedUTXOs,
                                     configuration: configuration,
                                     targetAmount: targetAmount.uint64,
                                     feePerByte: feePerByte,
-                                    minimumRelayFeeRate: minimumRelayFeeRate)
+                                    minimumRelayFeeRate: OpalBase.Transaction.minimumRelayFeeRate)
         return try selector.select()
     }
 
-    private func compareCoinSelectionOrder(_ lhs: OpalBase.Transaction.Output.Unspent,
+    private static func compareCoinSelectionOrder(_ lhs: OpalBase.Transaction.Output.Unspent,
                                            _ rhs: OpalBase.Transaction.Output.Unspent) -> Bool {
         if lhs.value == rhs.value {
             return lhs.compareOrder(before: rhs)

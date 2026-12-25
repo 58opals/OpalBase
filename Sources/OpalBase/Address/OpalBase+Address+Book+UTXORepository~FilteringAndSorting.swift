@@ -26,14 +26,4 @@ extension _OpalBase.Address.Book.UTXORepository {
             !claimedOutpoints.contains(Outpoint($0)) && !isDisputed($0)
         })
     }
-    
-    func filterUTXOs(_ utxos: Set<OpalBase.Transaction.Output.Unspent>,
-                     tokenSelectionPolicy: OpalBase.Address.Book.CoinSelection.TokenSelectionPolicy) -> Set<OpalBase.Transaction.Output.Unspent> {
-        switch tokenSelectionPolicy {
-        case .excludeTokenUTXOs:
-            return Set(utxos.filter { $0.tokenData == nil })
-        case .allowTokenUTXOs:
-            return utxos
-        }
-    }
 }

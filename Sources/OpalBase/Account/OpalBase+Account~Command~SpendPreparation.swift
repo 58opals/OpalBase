@@ -5,6 +5,53 @@ import OpalDiagnostics
 
 // MARK: - Spend
 extension _OpalBase.Account {
+    /// Estimates the fee paid by an ordinary BCH spend, including any permitted dust donation.
+    ///
+    /// Pass the account's currently spendable UTXOs, omitting unavailable outputs such as
+    /// reserved, claimed, or disputed UTXOs. Token-bearing UTXOs are excluded from selection.
+    /// Uses standard P2PKH inputs and change with Schnorr sizing. Returns `nil` if valid
+    /// inputs cannot fund the payment under its selection policy. Throws for invalid or
+    /// unsupported payments and snapshots.
+    /// Call `prepareSpend(_:feePolicy:)` and review the plan before approving a payment.
+    public static func estimateSpendFee(
+        _ payment: Payment,
+        spendableUTXOs: [Snapshot.AddressBook.UTXO],
+        feePolicy: OpalBase.Wallet.FeePolicy = .init()
+    ) throws -> OpalBase.Satoshi? {
+        let outputPreparation = try makeBCHSpendOutputs(for: payment, feePolicy: feePolicy)
+        let changeTemplate = OpalBase.Script.p2pkh_OPCHECKSIG(hash: .init(Data(repeating: 0, count: 20)))
+        let configuration = outputPreparation.coinSelectionConfiguration(
+            for: payment,
+            changeLockingScript: changeTemplate.data
+        )
+        let selectedUTXOs: [OpalBase.Transaction.Output.Unspent]
+        do {
+            let candidates = try OpalBase.Address.Book.makeSnapshotUTXOs(from: spendableUTXOs) { lockingScript in
+                guard case .p2pkh_OPCHECKSIG = try? OpalBase.Script.decode(lockingScript: lockingScript) else {
+                    throw OpalBase.Address.Book.Error.invalidSnapshotUTXOLockingScript(lockingScript)
+                }
+            }
+            selectedUTXOs = try OpalBase.Address.Book.selectUTXOs(
+                from: candidates,
+                targetAmount: outputPreparation.targetAmount,
+                feePerByte: outputPreparation.feeRate,
+                configuration: configuration
+            )
+        } catch OpalBase.Address.Book.Error.insufficientFunds,
+                OpalBase.Transaction.Error.insufficientFunds(required: _) {
+            return nil
+        } catch {
+            throw Error.coinSelectionFailed(error)
+        }
+
+        let funding = try evaluateBCHSpendFunding(
+            inputs: selectedUTXOs,
+            outputPreparation: outputPreparation,
+            configuration: configuration
+        )
+        return try OpalBase.Satoshi(funding.fee)
+    }
+
     public func prepareSpend(_ payment: Payment,
                              feePolicy: OpalBase.Wallet.FeePolicy = .init()) async throws -> SpendPlan {
         try await prepareSpend(payment, feePolicy: feePolicy, boundedChangeEntry: nil, boundedFrontier: nil)
@@ -33,7 +80,6 @@ extension _OpalBase.Account {
                 let fundingPreparation = try await prepareBCHSpendFunding(
                     for: payment,
                     outputPreparation: outputPreparation,
-                    feePolicy: feePolicy,
                     preferredChangeEntry: boundedChangeEntry
                 )
 
@@ -113,8 +159,7 @@ extension _OpalBase.Account {
                 )
                 let fundingPreparation = try await prepareBCHSpendFunding(
                     for: payment,
-                    outputPreparation: outputPreparation,
-                    feePolicy: feePolicy
+                    outputPreparation: outputPreparation
                 )
 
                 let reservation: OpalBase.Address.Book.SpendReservation
@@ -212,7 +257,20 @@ private extension _OpalBase.Account {
     struct BCHSpendOutputPreparation {
         let targetAmount: OpalBase.Satoshi
         let feeRate: UInt64
-        let recipientOutputs: [OpalBase.Transaction.Output]
+        var recipientOutputs: [OpalBase.Transaction.Output]
+
+        func coinSelectionConfiguration(
+            for payment: Payment,
+            changeLockingScript: Data
+        ) -> OpalBase.Address.Book.CoinSelection.Configuration {
+            .init(
+                recipientOutputs: recipientOutputs,
+                changeLockingScript: changeLockingScript,
+                strategy: payment.coinSelection.addressBookStrategy,
+                shouldAllowDustDonation: payment.shouldAllowDustDonation,
+                tokenSelectionPolicy: .excludeTokenUTXOs
+            )
+        }
     }
 
     struct BCHSpendFundingPreparation {
@@ -225,104 +283,97 @@ private extension _OpalBase.Account {
     func prepareBCHSpendFunding(
         for payment: Payment,
         outputPreparation: BCHSpendOutputPreparation,
-        feePolicy: OpalBase.Wallet.FeePolicy,
         preferredChangeEntry: OpalBase.Address.Book.Entry? = nil
     ) async throws -> BCHSpendFundingPreparation {
-        let targetAmount = outputPreparation.targetAmount
-        let feeRate = outputPreparation.feeRate
-        let organizedRecipientOutputs = outputPreparation.recipientOutputs
         let changeEntry: OpalBase.Address.Book.Entry
         if let preferredChangeEntry { changeEntry = preferredChangeEntry }
         else { changeEntry = try await addressBook.selectNextEntry(for: .change) }
 
-        let coinSelectionConfiguration = OpalBase.Address.Book.CoinSelection.Configuration(
-            recipientOutputs: organizedRecipientOutputs,
-            changeLockingScript: changeEntry.address.lockingScript.data,
-            strategy: payment.coinSelection.addressBookStrategy,
-            shouldAllowDustDonation: payment.shouldAllowDustDonation,
-            tokenSelectionPolicy: .excludeTokenUTXOs
+        let configuration = outputPreparation.coinSelectionConfiguration(
+            for: payment,
+            changeLockingScript: changeEntry.address.lockingScript.data
         )
 
         let selectedUTXOs: [OpalBase.Transaction.Output.Unspent]
         do {
             selectedUTXOs = try await addressBook.selectUTXOs(
-                targetAmount: targetAmount,
-                feePolicy: feePolicy,
-                recommendationContext: payment.feeContext,
-                override: payment.feeOverride,
-                configuration: coinSelectionConfiguration
+                targetAmount: outputPreparation.targetAmount,
+                feePerByte: outputPreparation.feeRate,
+                configuration: configuration
             )
         } catch {
             throw Error.coinSelectionFailed(error)
         }
 
         let heuristicallyOrderedInputs = await privacyShaper.applyCoinSelectionHeuristics(to: selectedUTXOs)
+        let funding = try Self.evaluateBCHSpendFunding(
+            inputs: heuristicallyOrderedInputs,
+            outputPreparation: outputPreparation,
+            configuration: configuration
+        )
+        return .init(
+            changeEntry: changeEntry,
+            inputs: heuristicallyOrderedInputs,
+            totalSelectedAmount: funding.totalSelectedAmount,
+            initialChangeValue: funding.totalSelectedAmount.uint64 - outputPreparation.targetAmount.uint64
+        )
+    }
 
-        let totalSelectedAmount = try heuristicallyOrderedInputs.sumSatoshi(or: Error.paymentExceedsMaximumAmount) { input in
+    static func evaluateBCHSpendFunding(
+        inputs: [OpalBase.Transaction.Output.Unspent],
+        outputPreparation: BCHSpendOutputPreparation,
+        configuration: OpalBase.Address.Book.CoinSelection.Configuration
+    ) throws -> (totalSelectedAmount: OpalBase.Satoshi, fee: UInt64) {
+        let targetAmount = outputPreparation.targetAmount.uint64
+        let totalSelectedAmount = try inputs.sumSatoshi(or: Error.paymentExceedsMaximumAmount) { input in
             try OpalBase.Satoshi(input.value)
         }
+        let total = totalSelectedAmount.uint64
 
-        guard totalSelectedAmount >= targetAmount else {
-            let requiredAdditionalAmount: UInt64
-            do {
-                let shortfall = try targetAmount - totalSelectedAmount
-                requiredAdditionalAmount = shortfall.uint64
-            } catch {
-                requiredAdditionalAmount = targetAmount.uint64
-            }
-
-            throw Error.coinSelectionFailed(OpalBase.Transaction.Error.insufficientFunds(required: requiredAdditionalAmount))
+        guard total >= targetAmount else {
+            throw Error.coinSelectionFailed(OpalBase.Transaction.Error.insufficientFunds(required: targetAmount - total))
         }
 
         do {
-            let evaluation = try OpalBase.Address.Book.CoinSelection.evaluate(
-                configuration: coinSelectionConfiguration,
-                total: totalSelectedAmount.uint64,
-                inputCount: heuristicallyOrderedInputs.count,
-                targetAmount: targetAmount.uint64,
+            if let evaluation = try OpalBase.Address.Book.CoinSelection.evaluate(
+                configuration: configuration,
+                total: total,
+                inputCount: inputs.count,
+                targetAmount: targetAmount,
                 minimumRelayFeeRate: OpalBase.Transaction.minimumRelayFeeRate,
-                feePerByte: feeRate
-            )
-            if evaluation == nil {
-                let feeWithoutChange = try OpalBase.Transaction.estimateFee(
-                    inputCount: heuristicallyOrderedInputs.count,
-                    outputs: organizedRecipientOutputs,
-                    feePerByte: feeRate
-                )
-                let requiredAmount = try targetAmount.uint64.addOrThrow(
-                    feeWithoutChange,
-                    overflowError: Error.paymentExceedsMaximumAmount
-                )
-                let requiredAdditionalAmount = requiredAmount > totalSelectedAmount.uint64
-                ? requiredAmount - totalSelectedAmount.uint64
-                : 0
-                throw Error.coinSelectionFailed(OpalBase.Transaction.Error.insufficientFunds(required: requiredAdditionalAmount))
+                feePerByte: outputPreparation.feeRate
+            ) {
+                return (totalSelectedAmount, evaluation.fee)
             }
+
+            let feeWithoutChange = try OpalBase.Transaction.estimateFee(
+                inputCount: inputs.count,
+                outputs: outputPreparation.recipientOutputs,
+                feePerByte: outputPreparation.feeRate
+            )
+            let requiredAmount = try targetAmount.addOrThrow(feeWithoutChange, overflowError: Error.paymentExceedsMaximumAmount)
+            let requiredAdditionalAmount = requiredAmount > total ? requiredAmount - total : 0
+            throw Error.coinSelectionFailed(OpalBase.Transaction.Error.insufficientFunds(required: requiredAdditionalAmount))
         } catch let error as Error {
             throw error
         } catch {
             throw Error.coinSelectionFailed(error)
         }
-
-        let initialChangeAmount: OpalBase.Satoshi
-        do {
-            initialChangeAmount = try totalSelectedAmount - targetAmount
-        } catch {
-            throw Error.paymentExceedsMaximumAmount
-        }
-
-        return .init(
-            changeEntry: changeEntry,
-            inputs: heuristicallyOrderedInputs,
-            totalSelectedAmount: totalSelectedAmount,
-            initialChangeValue: initialChangeAmount.uint64
-        )
     }
 
     func prepareBCHSpendOutputs(
         for payment: Payment,
         feePolicy: OpalBase.Wallet.FeePolicy
     ) async throws -> BCHSpendOutputPreparation {
+        var preparation = try Self.makeBCHSpendOutputs(for: payment, feePolicy: feePolicy)
+        preparation.recipientOutputs = try await privacyShaper.organizeOutputs(preparation.recipientOutputs)
+        return preparation
+    }
+
+    static func makeBCHSpendOutputs(
+        for payment: Payment,
+        feePolicy: OpalBase.Wallet.FeePolicy
+    ) throws -> BCHSpendOutputPreparation {
         guard !payment.recipients.isEmpty else { throw Error.paymentHasNoRecipients }
 
         if payment.recipients.contains(where: { $0.tokenData != nil }) { throw Error.paymentDoesNotSupportTokensUseTokenTransfer }
@@ -336,21 +387,19 @@ private extension _OpalBase.Account {
             for: payment.feeContext,
             override: payment.feeOverride
         )
-        let rawRecipientOutputs = payment.recipients.map { recipient in
+        let recipientOutputs = payment.recipients.map { recipient in
             OpalBase.Transaction.Output(
                 value: recipient.amount.uint64,
                 address: recipient.address,
                 tokenData: nil
             )
         }
-        for output in rawRecipientOutputs {
+        for output in recipientOutputs {
             let dustThreshold = try output.calculateDustThreshold(feeRate: OpalBase.Transaction.minimumRelayFeeRate)
             guard output.value >= dustThreshold else {
                 throw Error.coinSelectionFailed(OpalBase.Transaction.Error.outputValueIsLessThanTheDustLimit)
             }
         }
-        let recipientOutputs = try await privacyShaper.organizeOutputs(rawRecipientOutputs)
-
         return BCHSpendOutputPreparation(
             targetAmount: targetAmount,
             feeRate: feeRate,
